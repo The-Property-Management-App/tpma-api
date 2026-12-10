@@ -1,0 +1,64 @@
+image: node:24
+
+clone:
+  depth: full
+
+definitions:
+  services:
+    docker:
+      memory: 3072
+  caches:
+    npm: ~/.npm
+    sonar: ~/.sonar/cache
+  steps:
+    - step: &build-test-sonarcloud
+        name: SonarQube Cloud scan
+        size: 2x
+        caches:
+          - sonar
+        script:
+          - pipe: sonarsource/sonarcloud-scan:5.2.0
+
+    - step: &check-quality-gate-sonarcloud
+        name: Check the Quality Gate on SonarQube Cloud
+        script:
+          - pipe: sonarsource/sonarcloud-quality-gate:0.2.2
+
+    - step: &check_affected
+        name: Check affected
+        artifacts:
+          - coverage/**
+        caches:
+          - npm
+        script:
+          - git fetch origin main:refs/remotes/origin/main
+          - npm ci
+          - npx nx affected -t lint,test,build --base=origin/main --parallel=3
+
+    - step: &ci
+        name: Lint, test, build
+        artifacts:
+          - coverage/**
+        caches:
+          - npm
+        script:
+          - npm ci
+          - npx nx run-many -t lint test build --parallel=3
+
+    - step: &github_mirror
+        name: Mirror to GitHub
+        script:
+          - git push --force https://x-access-token:${TPMA_GITHUB_MIRROR_TOKEN}@github.com/The-Property-Management-App/tpma-api.git HEAD:main
+          - git push --force --tags https://x-access-token:${TPMA_GITHUB_MIRROR_TOKEN}@github.com/The-Property-Management-App/tpma-api.git
+pipelines:
+  pull-requests:
+    '**':
+      - step: *check_affected
+      - step: *build-test-sonarcloud
+      - step: *check-quality-gate-sonarcloud
+  branches:
+    main:
+      - step: *ci
+      - step: *build-test-sonarcloud
+      - step: *check-quality-gate-sonarcloud
+      - step: *github_mirror

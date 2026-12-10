@@ -15,8 +15,10 @@ export default defineConfig(() => ({
     passWithNoTests: true,
     reporters: ['default'],
     coverage: {
+      enabled: !!process.env.CI,
       reportsDirectory: '../../coverage/apps/api',
       provider: 'v8' as const,
+      reporter: ['text', 'lcov'],
     },
   },
 }));
