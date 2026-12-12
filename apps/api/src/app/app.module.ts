@@ -3,6 +3,7 @@ import { GraphQLModule } from '@nestjs/graphql';
 import { ApolloDriver, ApolloDriverConfig } from '@nestjs/apollo';
 import { HealthResolver } from './health.resolver';
 import { MeResolver } from "./me/me.resolver";
+import { ReportsResolver } from "./reports/reports.resolver";
 
 @Module({
   imports: [
@@ -12,6 +13,6 @@ import { MeResolver } from "./me/me.resolver";
       context: ({ req }) => ({ req })
     }),
   ],
-  providers: [HealthResolver,MeResolver],
+  providers: [HealthResolver,MeResolver,ReportsResolver],
 })
 export class AppModule {}
