@@ -1,0 +1,76 @@
+import { ENTITLEMENTS, entitlementsForToken, KeycloakToken, rolesForToken } from './entitlements';
+
+const withRoles = (roles?: string[]): KeycloakToken =>
+  roles === undefined ? {} : { realm_access: { roles } };
+
+describe('ENTITLEMENTS', () => {
+  it('defines the known roles', () => {
+    expect(Object.keys(ENTITLEMENTS).sort()).toEqual(
+      ['ADMIN', 'EMPLOYEE', 'GUEST', 'MANAGER', 'OWNER', 'RESIDENT'].sort(),
+    );
+  });
+
+  it('grants ADMIN the wildcard only', () => {
+    expect(ENTITLEMENTS.ADMIN).toEqual(['*']);
+  });
+
+  it.each(Object.entries(ENTITLEMENTS))('%s has no duplicate entitlements', (_role, ents) => {
+    expect(new Set(ents).size).toBe(ents.length);
+  });
+});
+
+describe('rolesForToken', () => {
+  it('returns [] when realm_access is missing', () => {
+    expect(rolesForToken(withRoles())).toEqual([]);
+  });
+
+  it('returns [] when realm_access has no roles', () => {
+    expect(rolesForToken({ realm_access: {} })).toEqual([]);
+  });
+
+  it('keeps only roles present in ENTITLEMENTS, preserving order', () => {
+    const token = withRoles(['offline_access', 'MANAGER', 'uma_authorization', 'GUEST']);
+    expect(rolesForToken(token)).toEqual(['MANAGER', 'GUEST']);
+  });
+
+  it('is case-sensitive', () => {
+    expect(rolesForToken(withRoles(['admin', 'Resident']))).toEqual([]);
+  });
+
+  // Known issue: `r in ENTITLEMENTS` also matches Object.prototype keys, so
+  // these roles pass the filter. Flip to `it` once the lookup uses an own-key check.
+  it.fails('ignores inherited object keys', () => {
+    expect(rolesForToken(withRoles(['toString', 'constructor']))).toEqual([]);
+  });
+});
+
+describe('entitlementsForToken', () => {
+  it('returns [] for a token without known roles', () => {
+    expect(entitlementsForToken(withRoles(['offline_access']))).toEqual([]);
+    expect(entitlementsForToken(withRoles())).toEqual([]);
+  });
+
+  it.each(Object.entries(ENTITLEMENTS))('maps a lone %s role to its entitlements', (role, ents) => {
+    expect(entitlementsForToken(withRoles([role]))).toEqual(ents);
+  });
+
+  it('unions entitlements across roles without duplicates', () => {
+    const result = entitlementsForToken(withRoles(['RESIDENT', 'OWNER']));
+    expect(result).toEqual([
+      'catalog:read',
+      'lease:read',
+      'maintenance:create',
+      'payment:create',
+      'property:read',
+      'statement:read',
+    ]);
+  });
+
+  it('dedupes a repeated role', () => {
+    expect(entitlementsForToken(withRoles(['GUEST', 'GUEST']))).toEqual(['catalog:read']);
+  });
+
+  it('returns the wildcard for ADMIN alongside other roles', () => {
+    expect(entitlementsForToken(withRoles(['GUEST', 'ADMIN']))).toEqual(['catalog:read', '*']);
+  });
+});
