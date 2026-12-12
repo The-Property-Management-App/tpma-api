@@ -5,7 +5,7 @@ export const ENTITLEMENTS: Record<string, string[]> = {
   RESIDENT: ['catalog:read', 'lease:read', 'maintenance:create', 'payment:create'],
   OWNER: ['catalog:read', 'property:read', 'statement:read'],
   EMPLOYEE: ['property:read', 'maintenance:update'],
-  MANAGER: ['property:read', 'lease:read', 'maintenance:read', 'reports:read'],
+  MANAGER: ['property:read', 'lease:read', 'maintenance:read', 'reports:read', 'flags:manage'],
   ADMIN: ['*'],
 };
 
