@@ -17,6 +17,23 @@ describe('ENTITLEMENTS', () => {
   it.each(Object.entries(ENTITLEMENTS))('%s has no duplicate entitlements', (_role, ents) => {
     expect(new Set(ents).size).toBe(ents.length);
   });
+
+  it('grants flags:manage to MANAGER, alongside its read entitlements', () => {
+    expect(ENTITLEMENTS.MANAGER).toEqual([
+      'property:read',
+      'lease:read',
+      'maintenance:read',
+      'reports:read',
+      'flags:manage',
+    ]);
+  });
+
+  it('grants flags:manage explicitly to MANAGER only (ADMIN gets it via the wildcard)', () => {
+    const holders = Object.entries(ENTITLEMENTS)
+      .filter(([, ents]) => ents.includes('flags:manage'))
+      .map(([role]) => role);
+    expect(holders).toEqual(['MANAGER']);
+  });
 });
 
 describe('rolesForToken', () => {
@@ -64,6 +81,12 @@ describe('entitlementsForToken', () => {
       'property:read',
       'statement:read',
     ]);
+  });
+
+  it('adds flags:manage once when MANAGER is combined with other roles', () => {
+    const result = entitlementsForToken(withRoles(['EMPLOYEE', 'MANAGER']));
+    expect(result.filter((e) => e === 'flags:manage')).toHaveLength(1);
+    expect(result).toContain('maintenance:update');
   });
 
   it('dedupes a repeated role', () => {

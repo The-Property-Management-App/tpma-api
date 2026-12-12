@@ -87,9 +87,15 @@ describe('MeResolver', () => {
     expect(me.entitlements).toEqual(['*']);
   });
 
-  it('keeps MANAGER read-only', () => {
+  it('maps MANAGER entitlements: read access plus flags:manage', () => {
     const me = resolver.me({ sub: 'u', realm_access: { roles: ['MANAGER'] } });
-    expect(me.entitlements.every((e) => e.endsWith(':read'))).toBe(true);
+    expect(me.entitlements).toEqual([
+      'property:read',
+      'lease:read',
+      'maintenance:read',
+      'reports:read',
+      'flags:manage',
+    ]);
   });
 
   it('maps EMPLOYEE entitlements', () => {
