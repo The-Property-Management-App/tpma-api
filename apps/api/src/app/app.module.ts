@@ -6,6 +6,8 @@ import { MeResolver } from "./me/me.resolver";
 import { ReportsResolver } from "./reports/reports.resolver";
 import { FlagsResolver } from "./flags/flags.resolver";
 import { FlagsService } from "./flags/flags.service";
+import { PropertiesResolver } from "./properties/properties.resolver";
+import { PropertiesService } from "./properties/properties.service";
 
 @Module({
   imports: [
@@ -18,6 +20,6 @@ import { FlagsService } from "./flags/flags.service";
       },
     }),
   ],
-  providers: [HealthResolver,MeResolver,ReportsResolver,FlagsResolver,FlagsService],
+  providers: [HealthResolver,MeResolver,ReportsResolver,FlagsResolver,FlagsService,PropertiesResolver,PropertiesService],
 })
 export class AppModule {}

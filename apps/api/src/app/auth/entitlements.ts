@@ -1,8 +1,8 @@
 import { JWTPayload } from 'jose';
 
 export const ENTITLEMENTS: Record<string, string[]> = {
-  GUEST: ['catalog:read'],
-  RESIDENT: ['catalog:read', 'lease:read', 'maintenance:create', 'payment:create'],
+  GUEST: ['reservation:read', 'payment:create', 'maintenance:create', 'review:create'],
+  RESIDENT: ['lease:read', 'payment:create', 'maintenance:create'],
   OWNER: ['catalog:read', 'property:read', 'statement:read'],
   EMPLOYEE: ['property:read', 'maintenance:update'],
   MANAGER: ['property:read', 'lease:read', 'maintenance:read', 'reports:read', 'flags:manage'],
