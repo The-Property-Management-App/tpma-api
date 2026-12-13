@@ -58,7 +58,7 @@ pipelines:
       - step: *check-quality-gate-sonarcloud
   branches:
     main:
-      - step: *ci
-      - step: *build-test-sonarcloud
-      - step: *check-quality-gate-sonarcloud
+#      - step: *ci
+#      - step: *build-test-sonarcloud
+#      - step: *check-quality-gate-sonarcloud
       - step: *github_mirror
