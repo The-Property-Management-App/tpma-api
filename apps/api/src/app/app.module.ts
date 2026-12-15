@@ -8,9 +8,22 @@ import { FlagsResolver } from "./flags/flags.resolver";
 import { FlagsService } from "./flags/flags.service";
 import { PropertiesResolver } from "./properties/properties.resolver";
 import { PropertiesService } from "./properties/properties.service";
+import { PrismaModule } from './prisma/prisma.module'
+import { ConfigModule } from '@nestjs/config';
 
 @Module({
   imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      validate: (env: Record<string, unknown>) => {
+        const missing = ['DATABASE_URL', 'IMAGE_BASE_URL'].filter((key) => !env[key]);
+        if (missing.length) {
+          throw new Error(`Missing env vars: ${missing.join(', ')}`);
+        }
+        return env;
+      },
+    }),
+    PrismaModule,
     GraphQLModule.forRoot<ApolloDriverConfig>({
       driver: ApolloDriver,
       autoSchemaFile: true,
