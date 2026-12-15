@@ -33,6 +33,23 @@ model Property {
   summary    String
   createdAt  DateTime   @default(now())
   updatedAt  DateTime   @updatedAt
+  leases     Lease[]
 
   @@index([org])
+}
+
+model Lease {
+  id           String   @id @default(cuid())
+  propertyId   String
+  property     Property @relation(fields: [propertyId], references: [id])
+  residentSub  String
+  startDate    DateTime @db.Date
+  endDate      DateTime @db.Date
+  rentCents    Int
+  depositCents Int
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([residentSub])
+  @@index([propertyId])
 }

@@ -10,6 +10,8 @@ import { PropertiesResolver } from "./properties/properties.resolver";
 import { PropertiesService } from "./properties/properties.service";
 import { PrismaModule } from './prisma/prisma.module'
 import { ConfigModule } from '@nestjs/config';
+import { LeasesResolver } from './leases/leases.resolver';
+import { LeasesService } from './leases/leases.service';
 
 @Module({
   imports: [
@@ -33,6 +35,6 @@ import { ConfigModule } from '@nestjs/config';
       },
     }),
   ],
-  providers: [HealthResolver,MeResolver,ReportsResolver,FlagsResolver,FlagsService,PropertiesResolver,PropertiesService],
+  providers: [HealthResolver,MeResolver,ReportsResolver,FlagsResolver,FlagsService,PropertiesResolver,PropertiesService,LeasesResolver,LeasesService],
 })
 export class AppModule {}

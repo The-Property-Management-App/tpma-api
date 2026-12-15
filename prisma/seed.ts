@@ -29,6 +29,19 @@ const FEATURED_PALMETTO: Row[] = [
   { id: 'pp-6', org: 'palmetto-pearl', name: 'Tidewater Haven', location: 'Grayton Beach, FL', type: 'Vacation Rental', rateCents: 32500, ratePeriod: RatePeriod.NIGHT, beds: 2, baths: 2, sqft: 1520, available: true, imagePath: `palmetto-pearl/pp-06.${IMAGE_EXT}`, summary: 'Laid-back Old Florida retreat near Western Lake with screened dining porch.' },
 ];
 
+const RESIDENTS = {
+  raymond: '698f0142-523e-4a1a-bc46-230fa7f70af4',
+  bridgett: '48a78dbf-d1b4-4d12-8aae-06484e674c4e',
+  miles: '361b3e81-ded8-443a-b20e-27974cdd7362',
+};
+
+const LEASES = [
+  { id: 'lease-1', propertyId: 'hw-2', residentSub: RESIDENTS.raymond, startDate: new Date('2026-03-01'), endDate: new Date('2027-02-28'), rentCents: 215000, depositCents: 215000 },
+  { id: 'lease-2', propertyId: 'hw-5', residentSub: RESIDENTS.bridgett, startDate: new Date('2026-08-01'), endDate: new Date('2027-07-31'), rentCents: 310000, depositCents: 310000 },
+  { id: 'lease-3', propertyId: 'hw-9', residentSub: RESIDENTS.miles, startDate: new Date('2025-06-01'), endDate: new Date('2026-05-31'), rentCents: 275000, depositCents: 275000 },
+  { id: 'lease-4', propertyId: 'hw-9', residentSub: RESIDENTS.miles, startDate: new Date('2026-06-01'), endDate: new Date('2027-05-31'), rentCents: 285000, depositCents: 285000 },
+];
+
 const HW_STREETS = [
   'Hickory Bend Dr', 'Magnolia Trace', 'Sycamore Hill Rd', 'Briarwood Ct',
   'Dogwood Hollow Ln', 'Peachtree Crossing', 'Chestnut Grove Way', 'Riverstone Pkwy',
@@ -121,6 +134,10 @@ async function main() {
   for (const p of PROPERTIES) {
     await prisma.property.upsert({ where: { id: p.id }, update: p, create: p });
   }
+  for (const l of LEASES) {
+    await prisma.lease.upsert({ where: { id: l.id }, update: l, create: l });
+  }
+  console.log(`Seeded ${LEASES.length} leases`);
   console.log(`Seeded ${PROPERTIES.length} properties`);
 }
 

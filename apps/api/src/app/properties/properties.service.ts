@@ -33,7 +33,7 @@ export class PropertiesService {
     return row ? this.toProperty(row) : null;
   }
 
-  private toProperty(row: PropertyRow): Property {
+  public toProperty(row: PropertyRow): Property {
     const dollars = (row.rateCents / 100).toLocaleString('en-US');
     return {
       id: row.id,
