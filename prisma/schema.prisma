@@ -34,6 +34,7 @@ model Property {
   createdAt  DateTime   @default(now())
   updatedAt  DateTime   @updatedAt
   leases     Lease[]
+  stays      Stay[]
 
   @@index([org])
 }
@@ -51,5 +52,22 @@ model Lease {
   updatedAt    DateTime @updatedAt
 
   @@index([residentSub])
+  @@index([propertyId])
+}
+
+model Stay {
+  id               String   @id @default(cuid())
+  propertyId       String
+  property         Property @relation(fields: [propertyId], references: [id])
+  guestSub         String
+  checkIn          DateTime @db.Date
+  checkOut         DateTime @db.Date
+  guestCount       Int
+  nightlyRateCents Int
+  cleaningFeeCents Int
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([guestSub])
   @@index([propertyId])
 }

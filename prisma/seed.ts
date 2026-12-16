@@ -42,6 +42,19 @@ const LEASES = [
   { id: 'lease-4', propertyId: 'hw-9', residentSub: RESIDENTS.miles, startDate: new Date('2026-06-01'), endDate: new Date('2027-05-31'), rentCents: 285000, depositCents: 285000 },
 ];
 
+const GUESTS = {
+  greta: '34d425d7-2be6-4d57-ab71-beed7e4918ae',
+  barb: 'dd4cb997-a78e-41b7-95ad-e59597db002f',
+  bridgett: '48a78dbf-d1b4-4d12-8aae-06484e674c4e',
+};
+
+const STAYS = [
+  { id: 'stay-1', propertyId: 'pp-3', guestSub: GUESTS.greta, checkIn: new Date('2026-07-04'), checkOut: new Date('2026-07-11'), guestCount: 6, nightlyRateCents: 54000, cleaningFeeCents: 30000 },
+  { id: 'stay-2', propertyId: 'pp-1', guestSub: GUESTS.greta, checkIn: new Date('2026-12-12'), checkOut: new Date('2026-12-19'), guestCount: 4, nightlyRateCents: 42500, cleaningFeeCents: 25000 },
+  { id: 'stay-3', propertyId: 'pp-5', guestSub: GUESTS.barb, checkIn: new Date('2027-03-14'), checkOut: new Date('2027-03-21'), guestCount: 2, nightlyRateCents: 39500, cleaningFeeCents: 22500 },
+  { id: 'stay-4', propertyId: 'pp-6', guestSub: GUESTS.bridgett, checkIn: new Date('2027-01-08'), checkOut: new Date('2027-01-11'), guestCount: 2, nightlyRateCents: 32500, cleaningFeeCents: 20000 },
+];
+
 const HW_STREETS = [
   'Hickory Bend Dr', 'Magnolia Trace', 'Sycamore Hill Rd', 'Briarwood Ct',
   'Dogwood Hollow Ln', 'Peachtree Crossing', 'Chestnut Grove Way', 'Riverstone Pkwy',
@@ -137,8 +150,12 @@ async function main() {
   for (const l of LEASES) {
     await prisma.lease.upsert({ where: { id: l.id }, update: l, create: l });
   }
-  console.log(`Seeded ${LEASES.length} leases`);
+  for (const s of STAYS) {
+    await prisma.stay.upsert({ where: { id: s.id }, update: s, create: s });
+  }
   console.log(`Seeded ${PROPERTIES.length} properties`);
+  console.log(`Seeded ${LEASES.length} leases`);
+  console.log(`Seeded ${STAYS.length} stays`);
 }
 
 main()
