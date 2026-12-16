@@ -1,4 +1,10 @@
+import { UseGuards } from '@nestjs/common';
 import { Args, ID, Query, Resolver } from '@nestjs/graphql';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { EntitlementsGuard } from '../auth/entitlements.guard';
+import { RequireEntitlement } from '../auth/require-entitlement.decorator';
+import { KeycloakToken } from '../auth/entitlements';
+import { CurrentUser } from '../auth/current-user.decorator';
 import { PropertiesService } from './properties.service';
 import { Property } from './property.model';
 
@@ -14,5 +20,12 @@ export class PropertiesResolver {
   @Query(() => Property, { nullable: true })
   property(@Args('id', { type: () => ID }) id: string): Promise<Property | null> {
     return this.propertiesService.findById(id);
+  }
+
+  @Query(() => [Property])
+  @UseGuards(JwtAuthGuard, EntitlementsGuard)
+  @RequireEntitlement('property:read')
+  myOwnedProperties(@CurrentUser() token: KeycloakToken): Promise<Property[]> {
+    return this.propertiesService.findForOwner(token.sub);
   }
 }

@@ -1,4 +1,7 @@
-import { Field, Float, ID, Int, ObjectType } from '@nestjs/graphql';
+import { Field, Float, ID, Int, ObjectType, registerEnumType } from '@nestjs/graphql';
+import { RatePeriod } from '@tpma-api/prisma';
+
+registerEnumType(RatePeriod, { name: 'RatePeriod' });
 
 @ObjectType()
 export class Property {
@@ -37,4 +40,7 @@ export class Property {
 
   @Field()
   summary!: string;
+
+  @Field(() => RatePeriod)
+  ratePeriod!: RatePeriod;
 }

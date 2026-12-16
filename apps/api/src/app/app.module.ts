@@ -16,6 +16,8 @@ import { StaysResolver } from './stays/stays.resolver';
 import { StaysService } from './stays/stays.service';
 import { StatementsResolver } from './statements/statements.resolver'
 import { StatementsService } from './statements/statements.service'
+import { OrganizationsResolver } from './organizations/organizations.resolver';
+import { OrganizationsService } from './organizations/organizations.service';
 
 @Module({
   imports: [
@@ -39,6 +41,6 @@ import { StatementsService } from './statements/statements.service'
       },
     }),
   ],
-  providers: [HealthResolver,MeResolver,ReportsResolver,FlagsResolver,FlagsService,PropertiesResolver,PropertiesService,LeasesResolver,LeasesService,StaysResolver,StaysService,StatementsResolver,StatementsService],
+  providers: [HealthResolver,MeResolver,ReportsResolver,FlagsResolver,FlagsService,PropertiesResolver,PropertiesService,LeasesResolver,LeasesService,StaysResolver,StaysService,StatementsResolver,StatementsService,OrganizationsResolver,OrganizationsService],
 })
 export class AppModule {}

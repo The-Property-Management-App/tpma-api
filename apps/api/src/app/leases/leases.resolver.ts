@@ -16,6 +16,6 @@ export class LeasesResolver {
   @UseGuards(JwtAuthGuard, EntitlementsGuard)
   @RequireEntitlement('lease:read')
   myLeases(@CurrentUser() token: KeycloakToken): Promise<Lease[]> {
-    return this.leases.findForResident(token.sub!);
+    return this.leases.findForResident(token.sub);
   }
 }

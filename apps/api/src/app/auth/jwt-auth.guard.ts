@@ -18,6 +18,9 @@ export class JwtAuthGuard implements CanActivate {
         issuer: ISSUER,
         audience: 'tpma-api',
       });
+      if (typeof payload.sub !== 'string' || !payload.sub) {
+        throw new Error('token has no sub claim');
+      }
       req.user = payload;
       return true;
     } catch (e) {

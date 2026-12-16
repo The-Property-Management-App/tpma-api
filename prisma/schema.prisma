@@ -17,9 +17,18 @@ enum RatePeriod {
   NIGHT
 }
 
+model Organization {
+  id         String     @id
+  name       String
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+  properties Property[]
+}
+
 model Property {
   id         String     @id
   org        String
+  organization Organization @relation(fields: [org], references: [id])
   name       String
   location   String
   type       String

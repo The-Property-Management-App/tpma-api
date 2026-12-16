@@ -16,6 +16,6 @@ export class StaysResolver {
   @UseGuards(JwtAuthGuard, EntitlementsGuard)
   @RequireEntitlement('reservation:read')
   myStays(@CurrentUser() token: KeycloakToken): Promise<Stay[]> {
-    return this.stays.findForGuest(token.sub!);
+    return this.stays.findForGuest(token.sub);
   }
 }

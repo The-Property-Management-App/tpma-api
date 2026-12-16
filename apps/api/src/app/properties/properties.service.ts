@@ -33,6 +33,14 @@ export class PropertiesService {
     return row ? this.toProperty(row) : null;
   }
 
+  async findForOwner(ownerSub: string): Promise<Property[]> {
+    const rows = await this.prisma.property.findMany({
+      where: { ownerSub },
+      orderBy: { id: 'asc' },
+    });
+    return rows.map((row) => this.toProperty(row));
+  }
+
   public toProperty(row: PropertyRow): Property {
     const dollars = (row.rateCents / 100).toLocaleString('en-US');
     return {
@@ -48,6 +56,7 @@ export class PropertiesService {
       available: row.available,
       imageUrl: `${this.imageBase}/${row.imagePath}`,
       summary: row.summary,
+      ratePeriod: row.ratePeriod,
     };
   }
 }

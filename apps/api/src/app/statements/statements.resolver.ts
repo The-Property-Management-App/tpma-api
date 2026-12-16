@@ -16,6 +16,6 @@ export class StatementsResolver {
   @UseGuards(JwtAuthGuard, EntitlementsGuard)
   @RequireEntitlement('statement:read')
   myStatements(@CurrentUser() token: KeycloakToken): Promise<Statement[]> {
-    return this.statements.findForOwner(token.sub!);
+    return this.statements.findForOwner(token.sub);
   }
 }

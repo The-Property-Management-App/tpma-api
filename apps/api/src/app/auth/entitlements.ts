@@ -10,6 +10,7 @@ export const ENTITLEMENTS: Record<string, string[]> = {
 };
 
 export type KeycloakToken = JWTPayload & {
+  sub: string;
   name?: string;
   orgs?: string[];
   realm_access?: { roles?: string[] };
