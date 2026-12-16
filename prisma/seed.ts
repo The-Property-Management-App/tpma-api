@@ -29,31 +29,41 @@ const FEATURED_PALMETTO: Row[] = [
   { id: 'pp-6', org: 'palmetto-pearl', name: 'Tidewater Haven', location: 'Grayton Beach, FL', type: 'Vacation Rental', rateCents: 32500, ratePeriod: RatePeriod.NIGHT, beds: 2, baths: 2, sqft: 1520, available: true, imagePath: `palmetto-pearl/pp-06.${IMAGE_EXT}`, summary: 'Laid-back Old Florida retreat near Western Lake with screened dining porch.' },
 ];
 
-const RESIDENTS = {
+const USERS = {
   raymond: '698f0142-523e-4a1a-bc46-230fa7f70af4',
   bridgett: '48a78dbf-d1b4-4d12-8aae-06484e674c4e',
   miles: '361b3e81-ded8-443a-b20e-27974cdd7362',
+  greta: '34d425d7-2be6-4d57-ab71-beed7e4918ae',
+  barb: 'dd4cb997-a78e-41b7-95ad-e59597db002f',
+  olivia: '9390f3ce-be95-4fb3-a0c7-eced63afb60c',
+  owen: 'c338c5ff-c906-4cc0-9f7b-72885afee0e4',
 };
 
 const LEASES = [
-  { id: 'lease-1', propertyId: 'hw-2', residentSub: RESIDENTS.raymond, startDate: new Date('2026-03-01'), endDate: new Date('2027-02-28'), rentCents: 215000, depositCents: 215000 },
-  { id: 'lease-2', propertyId: 'hw-5', residentSub: RESIDENTS.bridgett, startDate: new Date('2026-08-01'), endDate: new Date('2027-07-31'), rentCents: 310000, depositCents: 310000 },
-  { id: 'lease-3', propertyId: 'hw-9', residentSub: RESIDENTS.miles, startDate: new Date('2025-06-01'), endDate: new Date('2026-05-31'), rentCents: 275000, depositCents: 275000 },
-  { id: 'lease-4', propertyId: 'hw-9', residentSub: RESIDENTS.miles, startDate: new Date('2026-06-01'), endDate: new Date('2027-05-31'), rentCents: 285000, depositCents: 285000 },
+  { id: 'lease-1', propertyId: 'hw-2', residentSub: USERS.raymond, startDate: new Date('2026-03-01'), endDate: new Date('2027-02-28'), rentCents: 215000, depositCents: 215000 },
+  { id: 'lease-2', propertyId: 'hw-5', residentSub: USERS.bridgett, startDate: new Date('2026-08-01'), endDate: new Date('2027-07-31'), rentCents: 310000, depositCents: 310000 },
+  { id: 'lease-3', propertyId: 'hw-9', residentSub: USERS.miles, startDate: new Date('2025-06-01'), endDate: new Date('2026-05-31'), rentCents: 275000, depositCents: 275000 },
+  { id: 'lease-4', propertyId: 'hw-9', residentSub: USERS.miles, startDate: new Date('2026-06-01'), endDate: new Date('2027-05-31'), rentCents: 285000, depositCents: 285000 },
 ];
-
-const GUESTS = {
-  greta: '34d425d7-2be6-4d57-ab71-beed7e4918ae',
-  barb: 'dd4cb997-a78e-41b7-95ad-e59597db002f',
-  bridgett: '48a78dbf-d1b4-4d12-8aae-06484e674c4e',
-};
 
 const STAYS = [
-  { id: 'stay-1', propertyId: 'pp-3', guestSub: GUESTS.greta, checkIn: new Date('2026-07-04'), checkOut: new Date('2026-07-11'), guestCount: 6, nightlyRateCents: 54000, cleaningFeeCents: 30000 },
-  { id: 'stay-2', propertyId: 'pp-1', guestSub: GUESTS.greta, checkIn: new Date('2026-12-12'), checkOut: new Date('2026-12-19'), guestCount: 4, nightlyRateCents: 42500, cleaningFeeCents: 25000 },
-  { id: 'stay-3', propertyId: 'pp-5', guestSub: GUESTS.barb, checkIn: new Date('2027-03-14'), checkOut: new Date('2027-03-21'), guestCount: 2, nightlyRateCents: 39500, cleaningFeeCents: 22500 },
-  { id: 'stay-4', propertyId: 'pp-6', guestSub: GUESTS.bridgett, checkIn: new Date('2027-01-08'), checkOut: new Date('2027-01-11'), guestCount: 2, nightlyRateCents: 32500, cleaningFeeCents: 20000 },
+  { id: 'stay-1', propertyId: 'pp-3', guestSub: USERS.greta, checkIn: new Date('2026-07-04'), checkOut: new Date('2026-07-11'), guestCount: 6, nightlyRateCents: 54000, cleaningFeeCents: 30000 },
+  { id: 'stay-2', propertyId: 'pp-1', guestSub: USERS.greta, checkIn: new Date('2026-12-12'), checkOut: new Date('2026-12-19'), guestCount: 4, nightlyRateCents: 42500, cleaningFeeCents: 25000 },
+  { id: 'stay-3', propertyId: 'pp-5', guestSub: USERS.barb, checkIn: new Date('2027-03-14'), checkOut: new Date('2027-03-21'), guestCount: 2, nightlyRateCents: 39500, cleaningFeeCents: 22500 },
+  { id: 'stay-4', propertyId: 'pp-6', guestSub: USERS.bridgett, checkIn: new Date('2027-01-08'), checkOut: new Date('2027-01-11'), guestCount: 2, nightlyRateCents: 32500, cleaningFeeCents: 20000 },
+  { id: 'stay-5', propertyId: 'pp-5', guestSub: USERS.greta, checkIn: new Date('2026-10-09'), checkOut: new Date('2026-10-13'), guestCount: 3, nightlyRateCents: 39500, cleaningFeeCents: 22500 },
+  { id: 'stay-6', propertyId: 'pp-6', guestSub: USERS.bridgett, checkIn: new Date('2026-11-20'), checkOut: new Date('2026-11-23'), guestCount: 2, nightlyRateCents: 32500, cleaningFeeCents: 20000 },
 ];
+
+const PROPERTY_OWNERS: Record<string, { ownerSub: string; managementFeeBps: number }> = {
+  'hw-2': { ownerSub: USERS.owen, managementFeeBps: 800 },
+  'hw-5': { ownerSub: USERS.owen, managementFeeBps: 800 },
+  'hw-9': { ownerSub: USERS.owen, managementFeeBps: 800 },
+  'pp-3': { ownerSub: USERS.owen, managementFeeBps: 1800 },
+  'pp-1': { ownerSub: USERS.olivia, managementFeeBps: 1800 },
+  'pp-5': { ownerSub: USERS.miles, managementFeeBps: 1800 },
+  'pp-6': { ownerSub: USERS.barb, managementFeeBps: 1800 },
+};
 
 const HW_STREETS = [
   'Hickory Bend Dr', 'Magnolia Trace', 'Sycamore Hill Rd', 'Briarwood Ct',
@@ -147,6 +157,10 @@ async function main() {
   for (const p of PROPERTIES) {
     await prisma.property.upsert({ where: { id: p.id }, update: p, create: p });
   }
+  await prisma.property.updateMany({ data: { ownerSub: null, managementFeeBps: null } });
+  for (const [id, data] of Object.entries(PROPERTY_OWNERS)) {
+    await prisma.property.update({ where: { id }, data });
+  }
   for (const l of LEASES) {
     await prisma.lease.upsert({ where: { id: l.id }, update: l, create: l });
   }
@@ -154,6 +168,7 @@ async function main() {
     await prisma.stay.upsert({ where: { id: s.id }, update: s, create: s });
   }
   console.log(`Seeded ${PROPERTIES.length} properties`);
+  console.log(`Assigned ${Object.keys(PROPERTY_OWNERS).length} owners`);
   console.log(`Seeded ${LEASES.length} leases`);
   console.log(`Seeded ${STAYS.length} stays`);
 }

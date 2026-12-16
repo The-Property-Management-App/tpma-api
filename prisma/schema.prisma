@@ -35,7 +35,10 @@ model Property {
   updatedAt  DateTime   @updatedAt
   leases     Lease[]
   stays      Stay[]
+  ownerSub String?
+  managementFeeBps Int?
 
+  @@index([ownerSub])
   @@index([org])
 }
 
