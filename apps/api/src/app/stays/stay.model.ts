@@ -1,4 +1,4 @@
-import { Field, ID, Int, ObjectType, registerEnumType } from '@nestjs/graphql';
+import { Field, ID, Int, ObjectType, registerEnumType, InputType } from '@nestjs/graphql';
 import { Property } from '../properties/property.model';
 
 export enum StayStatus {
@@ -20,4 +20,18 @@ export class Stay {
   @Field(() => Int) cleaningFeeCents!: number;
   @Field(() => Int) totalCents!: number;
   @Field(() => StayStatus) status!: StayStatus;
+}
+
+@ObjectType()
+export class BookedRange {
+  @Field() checkIn!: string;
+  @Field() checkOut!: string;
+}
+
+@InputType()
+export class BookStayInput {
+  @Field(() => ID) propertyId!: string;
+  @Field() checkIn!: string;
+  @Field() checkOut!: string;
+  @Field(() => Int) guestCount!: number;
 }

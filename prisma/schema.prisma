@@ -46,6 +46,7 @@ model Property {
   stays      Stay[]
   ownerSub String?
   managementFeeBps Int?
+  cleaningFeeCents Int?
 
   @@index([ownerSub])
   @@index([org])

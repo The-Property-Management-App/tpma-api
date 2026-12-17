@@ -9,7 +9,7 @@ const prisma = new PrismaClient({
 const IMAGE_EXT = 'webp';
 const TOTAL_PER_ORG = 60;
 
-type Row = Prisma.PropertyCreateInput;
+type Row = Prisma.PropertyUncheckedCreateInput;
 
 const FEATURED_HAVENWOOD: Row[] = [
   { id: 'hw-1', org: 'havenwood', name: '412 Oakridge Trail', location: 'Woodstock, GA', type: 'Single-Family Home', rateCents: 245000, ratePeriod: RatePeriod.MONTH, beds: 4, baths: 2.5, sqft: 2340, available: true, imagePath: `havenwood/hw-01.${IMAGE_EXT}`, summary: 'Two-story craftsman with fenced backyard, two-car garage, and updated kitchen.' },
@@ -21,12 +21,12 @@ const FEATURED_HAVENWOOD: Row[] = [
 ];
 
 const FEATURED_PALMETTO: Row[] = [
-  { id: 'pp-1', org: 'palmetto-pearl', name: 'Driftwood Point Villa', location: 'Destin, FL', type: 'Vacation Rental', rateCents: 42500, ratePeriod: RatePeriod.NIGHT, beds: 4, baths: 3.5, sqft: 2450, available: true, imagePath: `palmetto-pearl/pp-01.${IMAGE_EXT}`, summary: 'Gulf-view coastal retreat with private heated pool, wrap-around deck, and beach access.' },
-  { id: 'pp-2', org: 'palmetto-pearl', name: 'Seagrass Cottage', location: 'Santa Rosa Beach, FL', type: 'Vacation Rental', rateCents: 36000, ratePeriod: RatePeriod.NIGHT, beds: 3, baths: 2.5, sqft: 1840, available: false, imagePath: `palmetto-pearl/pp-02.${IMAGE_EXT}`, summary: 'Steps from 30A bike path with screened porch, outdoor shower, and coastal decor.' },
-  { id: 'pp-3', org: 'palmetto-pearl', name: 'Emerald Dune House', location: 'Seaside, FL', type: 'Vacation Rental', rateCents: 54000, ratePeriod: RatePeriod.NIGHT, beds: 5, baths: 4, sqft: 2980, available: true, imagePath: `palmetto-pearl/pp-03.${IMAGE_EXT}`, summary: 'Classic 30A beach house with gulf-breeze balconies, bunk room, and golf cart included.' },
-  { id: 'pp-4', org: 'palmetto-pearl', name: 'Pelican Bay Escape', location: 'Miramar Beach, FL', type: 'Vacation Rental', rateCents: 31000, ratePeriod: RatePeriod.NIGHT, beds: 3, baths: 2, sqft: 1690, available: false, imagePath: `palmetto-pearl/pp-04.${IMAGE_EXT}`, summary: 'Bright beachside villa near bayfront dining with resort pool and shaded lanai.' },
-  { id: 'pp-5', org: 'palmetto-pearl', name: 'Coral Sand Bungalow', location: 'Rosemary Beach, FL', type: 'Vacation Rental', rateCents: 39500, ratePeriod: RatePeriod.NIGHT, beds: 3, baths: 3, sqft: 1980, available: true, imagePath: `palmetto-pearl/pp-05.${IMAGE_EXT}`, summary: 'Courtyard coastal home with carriage suite and five-minute walk to the boardwalk.' },
-  { id: 'pp-6', org: 'palmetto-pearl', name: 'Tidewater Haven', location: 'Grayton Beach, FL', type: 'Vacation Rental', rateCents: 32500, ratePeriod: RatePeriod.NIGHT, beds: 2, baths: 2, sqft: 1520, available: true, imagePath: `palmetto-pearl/pp-06.${IMAGE_EXT}`, summary: 'Laid-back Old Florida retreat near Western Lake with screened dining porch.' },
+  { id: 'pp-1', org: 'palmetto-pearl', name: 'Driftwood Point Villa', location: 'Destin, FL', type: 'Vacation Rental', rateCents: 42500, ratePeriod: RatePeriod.NIGHT, beds: 4, baths: 3.5, sqft: 2450, available: true, imagePath: `palmetto-pearl/pp-01.${IMAGE_EXT}`, summary: 'Gulf-view coastal retreat with private heated pool, wrap-around deck, and beach access.', cleaningFeeCents: 25000 },
+  { id: 'pp-2', org: 'palmetto-pearl', name: 'Seagrass Cottage', location: 'Santa Rosa Beach, FL', type: 'Vacation Rental', rateCents: 36000, ratePeriod: RatePeriod.NIGHT, beds: 3, baths: 2.5, sqft: 1840, available: false, imagePath: `palmetto-pearl/pp-02.${IMAGE_EXT}`, summary: 'Steps from 30A bike path with screened porch, outdoor shower, and coastal decor.', cleaningFeeCents: 22500 },
+  { id: 'pp-3', org: 'palmetto-pearl', name: 'Emerald Dune House', location: 'Seaside, FL', type: 'Vacation Rental', rateCents: 54000, ratePeriod: RatePeriod.NIGHT, beds: 5, baths: 4, sqft: 2980, available: true, imagePath: `palmetto-pearl/pp-03.${IMAGE_EXT}`, summary: 'Classic 30A beach house with gulf-breeze balconies, bunk room, and golf cart included.', cleaningFeeCents: 30000 },
+  { id: 'pp-4', org: 'palmetto-pearl', name: 'Pelican Bay Escape', location: 'Miramar Beach, FL', type: 'Vacation Rental', rateCents: 31000, ratePeriod: RatePeriod.NIGHT, beds: 3, baths: 2, sqft: 1690, available: false, imagePath: `palmetto-pearl/pp-04.${IMAGE_EXT}`, summary: 'Bright beachside villa near bayfront dining with resort pool and shaded lanai.', cleaningFeeCents: 20000 },
+  { id: 'pp-5', org: 'palmetto-pearl', name: 'Coral Sand Bungalow', location: 'Rosemary Beach, FL', type: 'Vacation Rental', rateCents: 39500, ratePeriod: RatePeriod.NIGHT, beds: 3, baths: 3, sqft: 1980, available: true, imagePath: `palmetto-pearl/pp-05.${IMAGE_EXT}`, summary: 'Courtyard coastal home with carriage suite and five-minute walk to the boardwalk.', cleaningFeeCents: 22500 },
+  { id: 'pp-6', org: 'palmetto-pearl', name: 'Tidewater Haven', location: 'Grayton Beach, FL', type: 'Vacation Rental', rateCents: 32500, ratePeriod: RatePeriod.NIGHT, beds: 2, baths: 2, sqft: 1520, available: true, imagePath: `palmetto-pearl/pp-06.${IMAGE_EXT}`, summary: 'Laid-back Old Florida retreat near Western Lake with screened dining porch.', cleaningFeeCents: 20000 },
 ];
 
 const USERS = {
@@ -141,6 +141,7 @@ function buildPalmetto(start: number, total: number): Row[] {
       available: i % 3 !== 1,
       imagePath: `palmetto-pearl/pp-${pad2(i)}.${IMAGE_EXT}`,
       summary: PP_SUMMARIES[i % PP_SUMMARIES.length],
+      cleaningFeeCents: (150 + beds * 25) * 100,
     });
   }
   return rows;

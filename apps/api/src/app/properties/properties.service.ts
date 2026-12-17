@@ -57,6 +57,8 @@ export class PropertiesService {
       imageUrl: `${this.imageBase}/${row.imagePath}`,
       summary: row.summary,
       ratePeriod: row.ratePeriod,
+      rateCents: row.rateCents,
+      cleaningFeeCents: row.cleaningFeeCents,
     };
   }
 }

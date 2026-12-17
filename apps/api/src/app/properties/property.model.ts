@@ -43,4 +43,10 @@ export class Property {
 
   @Field(() => RatePeriod)
   ratePeriod!: RatePeriod;
+
+  @Field(() => Int)
+  rateCents!: number;
+
+  @Field(() => Int, { nullable: true })
+  cleaningFeeCents!: number | null;
 }

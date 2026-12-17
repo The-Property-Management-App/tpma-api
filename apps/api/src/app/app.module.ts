@@ -18,13 +18,21 @@ import { StatementsResolver } from './statements/statements.resolver'
 import { StatementsService } from './statements/statements.service'
 import { OrganizationsResolver } from './organizations/organizations.resolver';
 import { OrganizationsService } from './organizations/organizations.service';
+import { KeycloakAdminService } from './auth/keycloak-admin.service'
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
       validate: (env: Record<string, unknown>) => {
-        const missing = ['DATABASE_URL', 'IMAGE_BASE_URL'].filter((key) => !env[key]);
+        const missing = [
+          'DATABASE_URL',
+          'IMAGE_BASE_URL',
+          'KEYCLOAK_ADMIN_URL',
+          'KEYCLOAK_REALM',
+          'KEYCLOAK_ADMIN_CLIENT_ID',
+          'KEYCLOAK_ADMIN_CLIENT_SECRET',
+        ].filter((key) => !env[key]);
         if (missing.length) {
           throw new Error(`Missing env vars: ${missing.join(', ')}`);
         }
@@ -41,6 +49,6 @@ import { OrganizationsService } from './organizations/organizations.service';
       },
     }),
   ],
-  providers: [HealthResolver,MeResolver,ReportsResolver,FlagsResolver,FlagsService,PropertiesResolver,PropertiesService,LeasesResolver,LeasesService,StaysResolver,StaysService,StatementsResolver,StatementsService,OrganizationsResolver,OrganizationsService],
+  providers: [HealthResolver,MeResolver,ReportsResolver,FlagsResolver,FlagsService,PropertiesResolver,PropertiesService,LeasesResolver,LeasesService,StaysResolver,StaysService,StatementsResolver,StatementsService,OrganizationsResolver,OrganizationsService,KeycloakAdminService],
 })
 export class AppModule {}
