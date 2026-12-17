@@ -15,7 +15,10 @@ export class KeycloakAdminService {
   private cache: TokenCache | null = null;
 
   constructor(config: ConfigService) {
-    this.adminUrl = config.getOrThrow<string>('KEYCLOAK_ADMIN_URL').replace(/\/+$/, '');
+    const rawUrl = config.getOrThrow<string>('KEYCLOAK_ADMIN_URL');
+    let end = rawUrl.length;
+    while (end > 0 && rawUrl[end - 1] === '/') end--;
+    this.adminUrl = rawUrl.slice(0, end);
     this.realm = config.getOrThrow<string>('KEYCLOAK_REALM');
     this.clientId = config.getOrThrow<string>('KEYCLOAK_ADMIN_CLIENT_ID');
     this.clientSecret = config.getOrThrow<string>('KEYCLOAK_ADMIN_CLIENT_SECRET');

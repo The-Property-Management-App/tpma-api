@@ -17,7 +17,10 @@ export class PropertiesService {
     private readonly prisma: PrismaService,
     config: ConfigService,
   ) {
-    this.imageBase = config.getOrThrow<string>('IMAGE_BASE_URL').replace(/\/+$/, '');
+    const rawUrl = config.getOrThrow<string>('IMAGE_BASE_URL');
+    let end = rawUrl.length;
+    while (end > 0 && rawUrl[end - 1] === '/') end--;
+    this.imageBase = rawUrl.slice(0, end);
   }
 
   async findByOrg(org: string): Promise<Property[]> {

@@ -26,7 +26,12 @@ function parseIsoDate(value: string, label: string): Date {
 }
 
 function isOverlapError(err: unknown): boolean {
-  const text = err instanceof Error ? err.message : String(err);
+  let text = '';
+  if (err instanceof Error) {
+    text = err.message;
+  } else if (typeof err === 'string') {
+    text = err;
+  }
   if (text.includes('stay_no_overlapping_dates') || text.includes('23P01')) {
     return true;
   }
@@ -130,10 +135,14 @@ export class StaysService {
     const checkIn = isoDate(row.checkIn);
     const checkOut = isoDate(row.checkOut);
     const nights = Math.round((row.checkOut.getTime() - row.checkIn.getTime()) / DAY_MS);
-    const status =
-      today < checkIn ? StayStatus.UPCOMING
-        : today >= checkOut ? StayStatus.COMPLETED
-          : StayStatus.IN_PROGRESS;
+    let status: StayStatus;
+    if (today < checkIn) {
+      status = StayStatus.UPCOMING;
+    } else if (today >= checkOut) {
+      status = StayStatus.COMPLETED;
+    } else {
+      status = StayStatus.IN_PROGRESS;
+    }
     return {
       id: row.id,
       property: this.properties.toProperty(row.property),

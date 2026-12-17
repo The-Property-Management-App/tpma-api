@@ -26,10 +26,14 @@ export class LeasesService {
   private toLease(row: LeaseRow & { property: PropertyRow }, today: string): Lease {
     const startDate = isoDate(row.startDate);
     const endDate = isoDate(row.endDate);
-    const status =
-      today < startDate ? LeaseStatus.UPCOMING
-      : today > endDate ? LeaseStatus.ENDED
-      : LeaseStatus.ACTIVE;
+    let status: LeaseStatus;
+    if (today < startDate) {
+      status = LeaseStatus.UPCOMING;
+    } else if (today > endDate) {
+      status = LeaseStatus.ENDED;
+    } else {
+      status = LeaseStatus.ACTIVE;
+    }
     return {
       id: row.id,
       property: this.properties.toProperty(row.property),
