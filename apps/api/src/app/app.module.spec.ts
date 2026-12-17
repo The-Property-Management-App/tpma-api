@@ -1,9 +1,36 @@
 import 'reflect-metadata';
+
+// ConfigModule.forRoot validates env when app.module is imported, so set fake values
+// first. Explicit values also win over anything Nx loads from the workspace .env,
+// so these tests never see real credentials. vi.hoisted runs before the imports.
+vi.hoisted(() => {
+  Object.assign(process.env, {
+    DATABASE_URL: 'postgresql://test:test@127.0.0.1:1/test',
+    IMAGE_BASE_URL: 'http://images.test',
+    KEYCLOAK_ADMIN_URL: 'http://keycloak.test',
+    KEYCLOAK_REALM: 'tpma-test',
+    KEYCLOAK_ADMIN_CLIENT_ID: 'test-client',
+    KEYCLOAK_ADMIN_CLIENT_SECRET: 'test-secret',
+  });
+});
+
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Client, createClient } from 'graphql-ws';
 import WebSocket from 'ws';
 import { AppModule } from './app.module';
+import { KeycloakAdminService } from './auth/keycloak-admin.service';
+import { LeasesResolver } from './leases/leases.resolver';
+import { LeasesService } from './leases/leases.service';
+import { OrganizationsResolver } from './organizations/organizations.resolver';
+import { OrganizationsService } from './organizations/organizations.service';
+import { PrismaService } from './prisma/prisma.service';
+import { PropertiesResolver } from './properties/properties.resolver';
+import { PropertiesService } from './properties/properties.service';
+import { StatementsResolver } from './statements/statements.resolver';
+import { StatementsService } from './statements/statements.service';
+import { StaysResolver } from './stays/stays.resolver';
+import { StaysService } from './stays/stays.service';
 import { FeatureFlag } from './flags/flags.model';
 import { FlagsResolver } from './flags/flags.resolver';
 import { FlagsService } from './flags/flags.service';
@@ -100,8 +127,25 @@ describe('AppModule', () => {
     return { events, errors, waitForEvents };
   }
 
+  // Stands in for Postgres: no connection is made and each test controls the rows.
+  let prisma: {
+    organization: { findMany: ReturnType<typeof vi.fn> };
+    property: { findMany: ReturnType<typeof vi.fn>; findUnique: ReturnType<typeof vi.fn> };
+    lease: { findMany: ReturnType<typeof vi.fn> };
+    stay: { findMany: ReturnType<typeof vi.fn> };
+  };
+
   beforeEach(async () => {
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    prisma = {
+      organization: { findMany: vi.fn(async () => []) },
+      property: { findMany: vi.fn(async () => []), findUnique: vi.fn(async () => null) },
+      lease: { findMany: vi.fn(async () => []) },
+      stay: { findMany: vi.fn(async () => []) },
+    };
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(PrismaService)
+      .useValue(prisma)
+      .compile();
     app = moduleRef.createNestApplication({ logger: false });
     await app.listen(0, '127.0.0.1');
     httpUrl = `${await app.getUrl()}/graphql`.replace('[::1]', '127.0.0.1');
@@ -114,7 +158,24 @@ describe('AppModule', () => {
   });
 
   describe('providers', () => {
-    it.each([HealthResolver, MeResolver, ReportsResolver, FlagsResolver, FlagsService])(
+    it.each([
+      HealthResolver,
+      MeResolver,
+      ReportsResolver,
+      FlagsResolver,
+      FlagsService,
+      PropertiesResolver,
+      PropertiesService,
+      LeasesResolver,
+      LeasesService,
+      StaysResolver,
+      StaysService,
+      StatementsResolver,
+      StatementsService,
+      OrganizationsResolver,
+      OrganizationsService,
+      KeycloakAdminService,
+    ])(
       'registers %o',
       (provider) => {
         expect(app.get(provider)).toBeInstanceOf(provider);
@@ -141,6 +202,39 @@ describe('AppModule', () => {
         { key: 'payments.pay_stay' },
         { key: 'maintenance.requests' },
       ]);
+    });
+
+    it('serves organizations from Prisma', async () => {
+      prisma.organization.findMany.mockResolvedValue([{ id: 'havenwood', name: 'Havenwood' }]);
+      const body = await post({ query: '{ organizations { id name } }' });
+      expect(body).toEqual({ data: { organizations: [{ id: 'havenwood', name: 'Havenwood' }] } });
+    });
+
+    it('builds property image URLs from IMAGE_BASE_URL', async () => {
+      prisma.property.findUnique.mockResolvedValue({
+        id: 'hw-1', org: 'havenwood', name: 'Home', location: 'Canton, GA', type: 'Single-Family',
+        rateCents: 215000, ratePeriod: 'MONTH', beds: 3, baths: 2, sqft: 1800, available: true,
+        imagePath: 'havenwood/hw-1.webp', summary: '', cleaningFeeCents: null,
+      });
+      const body = await post({ query: '{ property(id: "hw-1") { imageUrl rateLabel } }' });
+      expect(body.data.property).toEqual({ imageUrl: 'http://images.test/havenwood/hw-1.webp', rateLabel: '$2,150 / mo' });
+    });
+
+    it.each([
+      ['myLeases', '{ myLeases { id } }'],
+      ['myStays', '{ myStays { id } }'],
+      ['myStatements', '{ myStatements { id } }'],
+      ['myOwnedProperties', '{ myOwnedProperties { id } }'],
+    ])('requires a bearer token for %s', async (_name, query) => {
+      const body = await post({ query });
+      expect(body.errors?.[0]?.extensions?.code).toBe('UNAUTHENTICATED');
+    });
+
+    it('forbids a signed-in user without the entitlement', async () => {
+      // MANAGER has lease:read but not statement:read.
+      const body = await post({ query: '{ myStatements { id } }' }, 'manager.token');
+      expect(body.errors?.[0]?.extensions?.code).toBe('FORBIDDEN');
+      expect(prisma.property.findMany).not.toHaveBeenCalled();
     });
 
     it('passes the request into the GraphQL context so guards can read headers', async () => {

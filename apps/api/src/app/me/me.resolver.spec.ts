@@ -9,6 +9,7 @@ import {
 } from '@nestjs/graphql';
 import type { GraphQLObjectType, GraphQLSchema } from 'graphql';
 import { jwtVerify } from 'jose';
+import { ENTITLEMENTS, entitlementsForToken, KeycloakToken, rolesForToken } from '../auth/entitlements';
 import { MeResolver } from './me.resolver';
 
 // The real JwtAuthGuard runs in the endpoint tests; stub jose so no Keycloak is needed.
@@ -39,7 +40,8 @@ describe('MeResolver', () => {
   });
 
   it('falls back to safe defaults for a bare token', () => {
-    expect(resolver.me({})).toEqual({
+    // Deliberately missing `sub` (the type requires it) to cover the id fallback.
+    expect(resolver.me({} as KeycloakToken)).toEqual({
       id: '',
       name: undefined,
       roles: [],
@@ -57,7 +59,7 @@ describe('MeResolver', () => {
   it('returns entitlements for a single known role', () => {
     const me = resolver.me({ sub: 'u', realm_access: { roles: ['GUEST'] } });
     expect(me.roles).toEqual(['GUEST']);
-    expect(me.entitlements).toEqual(['catalog:read']);
+    expect(me.entitlements).toEqual(['reservation:read', 'payment:create', 'maintenance:create', 'review:create']);
   });
 
   it('drops roles that have no entitlement mapping', () => {
@@ -73,10 +75,10 @@ describe('MeResolver', () => {
     const me = resolver.me({ sub: 'u', realm_access: { roles: ['RESIDENT', 'OWNER'] } });
     expect(me.roles).toEqual(['RESIDENT', 'OWNER']);
     expect(me.entitlements).toEqual([
-      'catalog:read',
       'lease:read',
-      'maintenance:create',
       'payment:create',
+      'maintenance:create',
+      'catalog:read',
       'property:read',
       'statement:read',
     ]);
@@ -105,7 +107,7 @@ describe('MeResolver', () => {
 
   it('keeps the ADMIN wildcard alongside entitlements from other roles', () => {
     const me = resolver.me({ sub: 'u', realm_access: { roles: ['GUEST', 'ADMIN'] } });
-    expect(me.entitlements).toEqual(['catalog:read', '*']);
+    expect(me.entitlements).toEqual([...['reservation:read', 'payment:create', 'maintenance:create', 'review:create'], '*']);
   });
 
   it('is case-sensitive about role names', () => {
@@ -127,7 +129,19 @@ describe('MeResolver', () => {
   it('passes repeated roles through but de-duplicates their entitlements', () => {
     const me = resolver.me({ sub: 'u', realm_access: { roles: ['GUEST', 'GUEST'] } });
     expect(me.roles).toEqual(['GUEST', 'GUEST']);
-    expect(me.entitlements).toEqual(['catalog:read']);
+    expect(me.entitlements).toEqual(['reservation:read', 'payment:create', 'maintenance:create', 'review:create']);
+  });
+
+  it('agrees with rolesForToken / entitlementsForToken for every role combination', () => {
+    const roles = Object.keys(ENTITLEMENTS);
+    for (const a of roles) {
+      for (const b of roles) {
+        const token = { sub: 'u', realm_access: { roles: [a, b] } };
+        const me = resolver.me(token);
+        expect(me.roles).toEqual(rolesForToken(token));
+        expect(me.entitlements).toEqual(entitlementsForToken(token));
+      }
+    }
   });
 
   it('does not share array instances with the token', () => {
@@ -218,7 +232,7 @@ describe('MeResolver GraphQL endpoint', () => {
           name: 'Jane',
           roles: ['RESIDENT'],
           orgs: ['org-a'],
-          entitlements: ['catalog:read', 'lease:read', 'maintenance:create', 'payment:create'],
+          entitlements: ['lease:read', 'payment:create', 'maintenance:create'],
         },
       },
     });

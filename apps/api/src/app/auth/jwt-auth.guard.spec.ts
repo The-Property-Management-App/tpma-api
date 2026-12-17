@@ -89,11 +89,26 @@ describe('JwtAuthGuard', () => {
     it('passes the configured issuer to jwtVerify', async () => {
       const issuer = 'https://auth.example.com/realms/prod';
       const { guard, jose } = await loadGuard(issuer);
-      jose.jwtVerify.mockResolvedValue({ payload: {} } as never);
+      jose.jwtVerify.mockResolvedValue({ payload: { sub: 'user-1' } } as never);
       withRequest({ headers: { authorization: 'Bearer t' } });
 
       await guard.canActivate(ctx);
       expect(jose.jwtVerify).toHaveBeenCalledWith('t', JWKS, expect.objectContaining({ issuer }));
+    });
+
+    it.each([
+      ['no sub claim', {}],
+      ['an empty sub claim', { sub: '' }],
+      ['a non-string sub claim', { sub: 42 }],
+    ])('rejects a verified token with %s and leaves req.user unset', async (_label, payload) => {
+      const { guard, jose } = await loadGuard();
+      jose.jwtVerify.mockResolvedValue({ payload } as never);
+      const req: Req = { headers: { authorization: 'Bearer t' } };
+      withRequest(req);
+
+      await expect(guard.canActivate(ctx)).rejects.toBeInstanceOf(UnauthorizedException);
+      expect(req.user).toBeUndefined();
+      expect(Logger.prototype.debug).toHaveBeenCalledWith('JWT rejected: token has no sub claim');
     });
 
     it('throws Unauthorized, logs the reason and leaves req.user unset when verification fails', async () => {

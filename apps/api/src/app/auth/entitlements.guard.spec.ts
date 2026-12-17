@@ -57,7 +57,7 @@ describe('EntitlementsGuard', () => {
 
     it('allows a user holding the required entitlement', () => {
       withUser(token('GUEST'));
-      expect(guard.canActivate(makeContext({ handler: ['catalog:read'] }))).toBe(true);
+      expect(guard.canActivate(makeContext({ handler: ['reservation:read'] }))).toBe(true);
     });
 
     it('forbids a user missing the required entitlement', () => {
@@ -103,7 +103,7 @@ describe('EntitlementsGuard', () => {
 
     it('lets handler metadata override class metadata', () => {
       withUser(token('GUEST'));
-      const ctx = makeContext({ handler: ['catalog:read'], cls: ['property:read'] });
+      const ctx = makeContext({ handler: ['reservation:read'], cls: ['property:read'] });
       expect(guard.canActivate(ctx)).toBe(true);
     });
   });

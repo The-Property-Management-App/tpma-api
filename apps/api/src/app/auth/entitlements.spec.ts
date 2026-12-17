@@ -1,7 +1,7 @@
 import { ENTITLEMENTS, entitlementsForToken, KeycloakToken, rolesForToken } from './entitlements';
 
 const withRoles = (roles?: string[]): KeycloakToken =>
-  roles === undefined ? {} : { realm_access: { roles } };
+  roles === undefined ? { sub: 'u' } : { sub: 'u', realm_access: { roles } };
 
 describe('ENTITLEMENTS', () => {
   it('defines the known roles', () => {
@@ -28,6 +28,13 @@ describe('ENTITLEMENTS', () => {
     ]);
   });
 
+  it('grants catalog:read to OWNER only', () => {
+    const holders = Object.entries(ENTITLEMENTS)
+      .filter(([, ents]) => ents.includes('catalog:read'))
+      .map(([role]) => role);
+    expect(holders).toEqual(['OWNER']);
+  });
+
   it('grants flags:manage explicitly to MANAGER only (ADMIN gets it via the wildcard)', () => {
     const holders = Object.entries(ENTITLEMENTS)
       .filter(([, ents]) => ents.includes('flags:manage'))
@@ -42,7 +49,7 @@ describe('rolesForToken', () => {
   });
 
   it('returns [] when realm_access has no roles', () => {
-    expect(rolesForToken({ realm_access: {} })).toEqual([]);
+    expect(rolesForToken({ sub: 'u', realm_access: {} })).toEqual([]);
   });
 
   it('keeps only roles present in ENTITLEMENTS, preserving order', () => {
@@ -71,16 +78,22 @@ describe('entitlementsForToken', () => {
     expect(entitlementsForToken(withRoles([role]))).toEqual(ents);
   });
 
-  it('unions entitlements across roles without duplicates', () => {
+  it('unions entitlements across roles in role order', () => {
     const result = entitlementsForToken(withRoles(['RESIDENT', 'OWNER']));
     expect(result).toEqual([
-      'catalog:read',
       'lease:read',
-      'maintenance:create',
       'payment:create',
+      'maintenance:create',
+      'catalog:read',
       'property:read',
       'statement:read',
     ]);
+  });
+
+  it('dedupes entitlements shared by two roles, keeping the first occurrence', () => {
+    // GUEST and RESIDENT both grant payment:create and maintenance:create.
+    const result = entitlementsForToken(withRoles(['GUEST', 'RESIDENT']));
+    expect(result).toEqual(['reservation:read', 'payment:create', 'maintenance:create', 'review:create', 'lease:read']);
   });
 
   it('adds flags:manage once when MANAGER is combined with other roles', () => {
@@ -90,10 +103,10 @@ describe('entitlementsForToken', () => {
   });
 
   it('dedupes a repeated role', () => {
-    expect(entitlementsForToken(withRoles(['GUEST', 'GUEST']))).toEqual(['catalog:read']);
+    expect(entitlementsForToken(withRoles(['GUEST', 'GUEST']))).toEqual(['reservation:read', 'payment:create', 'maintenance:create', 'review:create']);
   });
 
   it('returns the wildcard for ADMIN alongside other roles', () => {
-    expect(entitlementsForToken(withRoles(['GUEST', 'ADMIN']))).toEqual(['catalog:read', '*']);
+    expect(entitlementsForToken(withRoles(['GUEST', 'ADMIN']))).toEqual([...['reservation:read', 'payment:create', 'maintenance:create', 'review:create'], '*']);
   });
 });
