@@ -3,7 +3,7 @@ import { Query, Resolver } from '@nestjs/graphql';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { Me } from './me.model';
-import { entitlementsForToken, KeycloakToken, ENTITLEMENTS, rolesForToken } from '../auth/entitlements';
+import { KeycloakToken, ENTITLEMENTS } from '../auth/entitlements';
 
 @Resolver(() => Me)
 export class MeResolver {
