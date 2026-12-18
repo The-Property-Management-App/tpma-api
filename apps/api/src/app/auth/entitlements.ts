@@ -23,3 +23,8 @@ export function rolesForToken(token: KeycloakToken): string[] {
 export function entitlementsForToken(token: KeycloakToken): string[] {
   return [...new Set(rolesForToken(token).flatMap((r) => ENTITLEMENTS[r]))];
 }
+
+export function hasOrgAccess(token: KeycloakToken, org: string): boolean {
+  if (rolesForToken(token).includes('ADMIN')) return true;
+  return (token.orgs ?? []).includes(org);
+}

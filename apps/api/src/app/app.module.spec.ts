@@ -19,7 +19,7 @@ import { Test } from '@nestjs/testing';
 import { Client, createClient } from 'graphql-ws';
 import WebSocket from 'ws';
 import { AppModule } from './app.module';
-import { KeycloakAdminService } from './auth/keycloak-admin.service';
+import { KeycloakAdminService } from './auth/services/keycloak-admin.service';
 import { LeasesResolver } from './leases/leases.resolver';
 import { LeasesService } from './leases/leases.service';
 import { OrganizationsResolver } from './organizations/organizations.resolver';
@@ -40,6 +40,11 @@ import { ReportsResolver } from './reports/reports.resolver';
 
 const TOKENS: Record<string, object> = {
   'manager.token': { sub: 'm', orgs: ['havenwood'], realm_access: { roles: ['MANAGER'] } },
+  'multi-org-manager.token': {
+    sub: 'mm',
+    orgs: ['havenwood', 'palmetto-pearl'],
+    realm_access: { roles: ['MANAGER'] },
+  },
 };
 
 vi.mock('jose', () => ({
@@ -72,8 +77,9 @@ describe('AppModule', () => {
       body: JSON.stringify(body),
     }).then((r) => r.json());
 
+  // setFlag is org-scoped, so use a manager whose token lists both seeded orgs.
   const setFlag = (org: string, key: string, enabled: boolean) =>
-    post({ query: SET_FLAG, variables: { org, key, enabled } }, 'manager.token');
+    post({ query: SET_FLAG, variables: { org, key, enabled } }, 'multi-org-manager.token');
 
   /** Subscribes to flagChanged for an org; resolves once the server has acknowledged. */
   async function subscribe(org: string) {
@@ -297,6 +303,19 @@ describe('AppModule', () => {
         variables: { org: 'havenwood', key: 'payments.pay_rent', enabled: false },
       });
       expect(body.errors?.[0]?.extensions?.code).toBe('UNAUTHENTICATED');
+
+      await new Promise((r) => setTimeout(r, 100));
+      expect(sub.events).toEqual([]);
+    });
+
+    it('does not emit when setFlag is forbidden for an org outside the token', async () => {
+      const sub = await subscribe('palmetto-pearl');
+
+      const body = await post(
+        { query: SET_FLAG, variables: { org: 'palmetto-pearl', key: 'payments.pay_stay', enabled: false } },
+        'manager.token',
+      );
+      expect(body.errors?.[0]?.extensions?.code).toBe('FORBIDDEN');
 
       await new Promise((r) => setTimeout(r, 100));
       expect(sub.events).toEqual([]);

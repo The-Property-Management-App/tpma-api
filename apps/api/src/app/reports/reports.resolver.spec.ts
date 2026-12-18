@@ -10,9 +10,9 @@ import {
 } from '@nestjs/graphql';
 import type { GraphQLSchema } from 'graphql';
 import { jwtVerify } from 'jose';
-import { EntitlementsGuard } from '../auth/entitlements.guard';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { ENTITLEMENTS_KEY } from '../auth/require-entitlement.decorator';
+import { EntitlementsGuard } from '../auth/guards/entitlements.guard';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { ENTITLEMENTS_KEY } from '../auth/decorators/require-entitlement.decorator';
 import { ReportsResolver } from './reports.resolver';
 
 // Real JwtAuthGuard + EntitlementsGuard run in the endpoint tests; jose is stubbed

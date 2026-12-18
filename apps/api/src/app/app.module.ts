@@ -18,7 +18,7 @@ import { StatementsResolver } from './statements/statements.resolver'
 import { StatementsService } from './statements/statements.service'
 import { OrganizationsResolver } from './organizations/organizations.resolver';
 import { OrganizationsService } from './organizations/organizations.service';
-import { KeycloakAdminService } from './auth/keycloak-admin.service'
+import { KeycloakAdminService } from './auth/services/keycloak-admin.service'
 
 @Module({
   imports: [

@@ -1,9 +1,9 @@
 import 'reflect-metadata';
 import { ForbiddenException } from '@nestjs/common';
 import { GUARDS_METADATA } from '@nestjs/common/constants';
-import { EntitlementsGuard } from '../auth/entitlements.guard';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { ENTITLEMENTS_KEY } from '../auth/require-entitlement.decorator';
+import { EntitlementsGuard } from '../auth/guards/entitlements.guard';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { ENTITLEMENTS_KEY } from '../auth/decorators/require-entitlement.decorator';
 import { BookStayInput } from './stay.model';
 import { StaysResolver } from './stays.resolver';
 import { StaysService } from './stays.service';

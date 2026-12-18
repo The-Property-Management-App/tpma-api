@@ -1,10 +1,10 @@
 import { UseGuards } from '@nestjs/common';
 import { Query, Resolver } from '@nestjs/graphql';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { EntitlementsGuard } from '../auth/entitlements.guard';
-import { RequireEntitlement } from '../auth/require-entitlement.decorator';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { EntitlementsGuard } from '../auth/guards/entitlements.guard';
+import { RequireEntitlement } from '../auth/decorators/require-entitlement.decorator';
 import { KeycloakToken } from '../auth/entitlements';
-import { CurrentUser } from '../auth/current-user.decorator';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Lease } from './lease.model';
 import { LeasesService } from './leases.service';
 
