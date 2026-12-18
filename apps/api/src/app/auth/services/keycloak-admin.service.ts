@@ -1,5 +1,16 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { Injectable, ServiceUnavailableException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+
+const STAFF_ROLES = new Set(['EMPLOYEE', 'MANAGER', 'ADMIN']);
+const CUSTOMER_ROLES = new Set(['GUEST', 'RESIDENT', 'OWNER']);
+
+export interface KeycloakUserSummary {
+  sub: string;
+  username: string;
+  name: string;
+  email: string | null;
+  roles: string[];
+}
 
 interface TokenCache {
   token: string;
@@ -103,5 +114,102 @@ export class KeycloakAdminService {
       expiresAt: Date.now() + Math.max(0, data.expires_in - 15) * 1000,
     };
     return data.access_token;
+  }
+
+  async listOrgCustomers(orgGroupName: string): Promise<KeycloakUserSummary[]> {
+    const token = await this.getAccessToken();
+    const base = `${this.adminUrl}/admin/realms/${encodeURIComponent(this.realm)}`;
+    const headers = { Authorization: `Bearer ${token}` };
+
+    const groupRes = await fetch(
+      `${base}/groups?search=${encodeURIComponent(orgGroupName)}&exact=true`,
+      { headers },
+    );
+    if (!groupRes.ok) {
+      throw new ServiceUnavailableException(`Keycloak group lookup failed (${groupRes.status}).`);
+    }
+    const groups = (await groupRes.json()) as Array<{ id: string; name: string }>;
+    const group = groups.find((g) => g.name === orgGroupName);
+    if (!group) return [];
+
+    const membersRes = await fetch(
+      `${base}/groups/${encodeURIComponent(group.id)}/members?max=100`,
+      { headers },
+    );
+    if (!membersRes.ok) {
+      throw new ServiceUnavailableException(`Keycloak group members failed (${membersRes.status}).`);
+    }
+    const members = (await membersRes.json()) as Array<{
+      id: string;
+      username: string;
+      firstName?: string;
+      lastName?: string;
+      email?: string;
+    }>;
+
+    const results: KeycloakUserSummary[] = [];
+    for (const m of members) {
+      const roles = await this.fetchRealmRoles(base, headers, m.id);
+      if (roles.some((r) => STAFF_ROLES.has(r))) continue;
+      results.push({
+        sub: m.id,
+        username: m.username,
+        name: [m.firstName, m.lastName].filter(Boolean).join(' ') || m.username,
+        email: m.email ?? null,
+        roles: roles.filter((r) => CUSTOMER_ROLES.has(r)),
+      });
+    }
+    return results;
+  }
+
+  async getUserGroups(userSub: string): Promise<string[]> {
+    const token = await this.getAccessToken();
+    const base = `${this.adminUrl}/admin/realms/${encodeURIComponent(this.realm)}`;
+    const res = await fetch(`${base}/users/${encodeURIComponent(userSub)}/groups`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (res.status === 404) throw new NotFoundException('User not found.');
+    if (!res.ok) {
+      throw new ServiceUnavailableException(`Keycloak user groups failed (${res.status}).`);
+    }
+    const groups = (await res.json()) as Array<{ name: string }>;
+    return groups.map((g) => g.name);
+  }
+
+  async deleteCustomerUser(userSub: string): Promise<void> {
+    const token = await this.getAccessToken();
+    const base = `${this.adminUrl}/admin/realms/${encodeURIComponent(this.realm)}`;
+    const headers = { Authorization: `Bearer ${token}` };
+
+    const roles = await this.fetchRealmRoles(base, headers, userSub);
+    if (roles.some((r) => STAFF_ROLES.has(r))) {
+      throw new ForbiddenException('Staff accounts cannot be deleted from customer management.');
+    }
+
+    const delRes = await fetch(`${base}/users/${encodeURIComponent(userSub)}`, {
+      method: 'DELETE',
+      headers,
+    });
+    if (delRes.status === 404) throw new NotFoundException('User not found.');
+    if (!delRes.ok) {
+      throw new ServiceUnavailableException(`Keycloak user delete failed (${delRes.status}).`);
+    }
+  }
+
+  private async fetchRealmRoles(
+    base: string,
+    headers: Record<string, string>,
+    userSub: string,
+  ): Promise<string[]> {
+    const res = await fetch(
+      `${base}/users/${encodeURIComponent(userSub)}/role-mappings/realm`,
+      { headers },
+    );
+    if (res.status === 404) throw new NotFoundException('User not found.');
+    if (!res.ok) {
+      throw new ServiceUnavailableException(`Keycloak role lookup failed (${res.status}).`);
+    }
+    const roles = (await res.json()) as Array<{ name: string }>;
+    return roles.map((r) => r.name);
   }
 }

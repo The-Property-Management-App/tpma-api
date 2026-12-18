@@ -1,4 +1,4 @@
-import { ServiceUnavailableException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { KeycloakAdminService } from './keycloak-admin.service';
 
@@ -184,6 +184,209 @@ describe('KeycloakAdminService', () => {
       const err = await new KeycloakAdminService(config()).grantGuestAccess('u1', 'havenwood').catch((e) => e);
       expect(err.message).toBe('Keycloak group "havenwood" not found.');
       expect(fetchMock).toHaveBeenCalledTimes(4);
+    });
+  });
+
+  /** Routes fetch by URL so tests don't depend on call order beyond the token request. */
+  function routes(table: Record<string, Reply>, token: Reply = { body: { access_token: 'svc-token', expires_in: 300 } }) {
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === TOKEN_URL) return reply(token);
+      const r = table[url];
+      if (!r) throw new Error(`unexpected fetch ${url}`);
+      return reply(r);
+    });
+  }
+  const urls = () => fetchMock.mock.calls.map(([url, init]) => [url, init?.method ?? 'GET']);
+  const roles = (...names: string[]) => ({ body: names.map((name) => ({ name })) });
+
+  describe('listOrgCustomers', () => {
+    const GROUPS = `${BASE}/groups?search=palmetto%20pearl&exact=true`;
+    const MEMBERS = `${BASE}/groups/g%2F1/members?max=100`;
+    const ROLES = (id: string) => `${BASE}/users/${id}/role-mappings/realm`;
+
+    const members = [
+      { id: 'c1', username: 'jdoe', firstName: 'Jane', lastName: 'Doe', email: 'jane@x.test' },
+      { id: 'c2', username: 'solo', firstName: 'Solo' },
+      { id: 'c3', username: 'nameless' },
+      { id: 's1', username: 'staff', firstName: 'Sam' },
+    ];
+    const happy = (overrides: Record<string, Reply> = {}) =>
+      routes({
+        [GROUPS]: { body: [{ id: 'g-x', name: 'palmetto pearl-old' }, { id: 'g/1', name: 'palmetto pearl' }] },
+        [MEMBERS]: { body: members },
+        [ROLES('c1')]: roles('GUEST', 'offline_access', 'default-roles-tpma'),
+        [ROLES('c2')]: roles('RESIDENT', 'OWNER'),
+        [ROLES('c3')]: roles(),
+        [ROLES('s1')]: roles('GUEST', 'EMPLOYEE'),
+        ...overrides,
+      });
+
+    it('finds the exact org group, lists its members and maps non-staff customers', async () => {
+      happy();
+      await expect(new KeycloakAdminService(config()).listOrgCustomers('palmetto pearl')).resolves.toEqual([
+        { sub: 'c1', username: 'jdoe', name: 'Jane Doe', email: 'jane@x.test', roles: ['GUEST'] },
+        { sub: 'c2', username: 'solo', name: 'Solo', email: null, roles: ['RESIDENT', 'OWNER'] },
+        { sub: 'c3', username: 'nameless', name: 'nameless', email: null, roles: [] },
+      ]);
+    });
+
+    it('calls group lookup, members, then each member\'s realm roles in order', async () => {
+      happy();
+      await new KeycloakAdminService(config()).listOrgCustomers('palmetto pearl');
+      expect(urls()).toEqual([
+        [TOKEN_URL, 'POST'],
+        [GROUPS, 'GET'],
+        [MEMBERS, 'GET'],
+        [ROLES('c1'), 'GET'],
+        [ROLES('c2'), 'GET'],
+        [ROLES('c3'), 'GET'],
+        [ROLES('s1'), 'GET'],
+      ]);
+    });
+
+    it('authenticates admin calls with the service token only', async () => {
+      happy();
+      await new KeycloakAdminService(config()).listOrgCustomers('palmetto pearl');
+      for (const [, init] of fetchMock.mock.calls.slice(1)) {
+        expect(init.headers).toEqual({ Authorization: 'Bearer svc-token' });
+      }
+    });
+
+    it.each(['EMPLOYEE', 'MANAGER', 'ADMIN'])('skips members holding the %s role', async (role) => {
+      happy({ [ROLES('c1')]: roles('GUEST', role) });
+      const result = await new KeycloakAdminService(config()).listOrgCustomers('palmetto pearl');
+      expect(result.map((c) => c.sub)).toEqual(['c2', 'c3']);
+    });
+
+    it('returns [] without listing members when no group has exactly the org name', async () => {
+      happy({ [GROUPS]: { body: [{ id: 'g-x', name: 'palmetto pearl-old' }] } });
+      await expect(new KeycloakAdminService(config()).listOrgCustomers('palmetto pearl')).resolves.toEqual([]);
+      expect(urls().map(([u]) => u)).not.toContain(MEMBERS);
+    });
+
+    it('returns [] for a group with no members', async () => {
+      happy({ [MEMBERS]: { body: [] } });
+      await expect(new KeycloakAdminService(config()).listOrgCustomers('palmetto pearl')).resolves.toEqual([]);
+    });
+
+    it.each([
+      ['group lookup', GROUPS, 'Keycloak group lookup failed (500).'],
+      ['members', MEMBERS, 'Keycloak group members failed (500).'],
+      ['role lookup', ROLES('c2'), 'Keycloak role lookup failed (500).'],
+    ])('throws ServiceUnavailable when the %s fails', async (_label, url, message) => {
+      happy({ [url]: { status: 500 } });
+      const err = await new KeycloakAdminService(config()).listOrgCustomers('palmetto pearl').catch((e) => e);
+      expect(err).toBeInstanceOf(ServiceUnavailableException);
+      expect(err.message).toBe(message);
+    });
+
+    it('throws NotFound when a member disappears before its roles are read', async () => {
+      happy({ [ROLES('c2')]: { status: 404 } });
+      await expect(new KeycloakAdminService(config()).listOrgCustomers('palmetto pearl')).rejects.toThrow(
+        new NotFoundException('User not found.'),
+      );
+    });
+
+    // Current behavior: members are requested with max=100 and no paging, so an
+    // org with more than 100 members only has its first 100 considered.
+    it('requests at most 100 members in a single page', async () => {
+      happy();
+      await new KeycloakAdminService(config()).listOrgCustomers('palmetto pearl');
+      expect(urls().filter(([u]) => String(u).includes('/members'))).toEqual([[MEMBERS, 'GET']]);
+    });
+  });
+
+  describe('getUserGroups', () => {
+    const URL = `${BASE}/users/user%2F1/groups`;
+
+    it("returns the names of the user's groups", async () => {
+      routes({ [URL]: { body: [{ id: 'g1', name: 'havenwood' }, { id: 'g2', name: 'palmetto-pearl' }] } });
+      await expect(new KeycloakAdminService(config()).getUserGroups('user/1')).resolves.toEqual([
+        'havenwood',
+        'palmetto-pearl',
+      ]);
+      expect(urls()).toEqual([
+        [TOKEN_URL, 'POST'],
+        [URL, 'GET'],
+      ]);
+      expect(fetchMock.mock.calls[1][1].headers).toEqual({ Authorization: 'Bearer svc-token' });
+    });
+
+    it('returns [] for a user in no groups', async () => {
+      routes({ [URL]: { body: [] } });
+      await expect(new KeycloakAdminService(config()).getUserGroups('user/1')).resolves.toEqual([]);
+    });
+
+    it('throws NotFound for an unknown user', async () => {
+      routes({ [URL]: { status: 404 } });
+      await expect(new KeycloakAdminService(config()).getUserGroups('user/1')).rejects.toThrow(
+        new NotFoundException('User not found.'),
+      );
+    });
+
+    it('throws ServiceUnavailable for other failures', async () => {
+      routes({ [URL]: { status: 503 } });
+      await expect(new KeycloakAdminService(config()).getUserGroups('user/1')).rejects.toThrow(
+        new ServiceUnavailableException('Keycloak user groups failed (503).'),
+      );
+    });
+
+    it('fails before calling the admin API when the token request fails', async () => {
+      routes({}, { status: 401 });
+      await expect(new KeycloakAdminService(config()).getUserGroups('user/1')).rejects.toThrow(
+        'Keycloak service-account auth failed (401).',
+      );
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('deleteCustomerUser', () => {
+    const ROLES = `${BASE}/users/user%2F1/role-mappings/realm`;
+    const USER = `${BASE}/users/user%2F1`;
+
+    it("checks the user's realm roles, then deletes the user", async () => {
+      routes({ [ROLES]: roles('GUEST'), [USER]: { status: 204 } });
+      await expect(new KeycloakAdminService(config()).deleteCustomerUser('user/1')).resolves.toBeUndefined();
+      expect(urls()).toEqual([
+        [TOKEN_URL, 'POST'],
+        [ROLES, 'GET'],
+        [USER, 'DELETE'],
+      ]);
+      expect(fetchMock.mock.calls[2][1].headers).toEqual({ Authorization: 'Bearer svc-token' });
+    });
+
+    it('deletes a user with no realm roles', async () => {
+      routes({ [ROLES]: roles(), [USER]: { status: 204 } });
+      await new KeycloakAdminService(config()).deleteCustomerUser('user/1');
+      expect(urls().at(-1)).toEqual([USER, 'DELETE']);
+    });
+
+    it.each(['EMPLOYEE', 'MANAGER', 'ADMIN'])('refuses to delete a %s and never sends DELETE', async (role) => {
+      routes({ [ROLES]: roles('GUEST', role), [USER]: { status: 204 } });
+      await expect(new KeycloakAdminService(config()).deleteCustomerUser('user/1')).rejects.toThrow(
+        new ForbiddenException('Staff accounts cannot be deleted from customer management.'),
+      );
+      expect(urls().map(([, m]) => m)).not.toContain('DELETE');
+    });
+
+    it.each([
+      ['role lookup', ROLES],
+      ['delete', USER],
+    ])('throws NotFound when the %s returns 404', async (_label, url) => {
+      routes({ [ROLES]: roles('GUEST'), [USER]: { status: 204 }, [url]: { status: 404 } });
+      await expect(new KeycloakAdminService(config()).deleteCustomerUser('user/1')).rejects.toThrow(
+        new NotFoundException('User not found.'),
+      );
+    });
+
+    it.each([
+      ['role lookup', ROLES, 'Keycloak role lookup failed (500).'],
+      ['delete', USER, 'Keycloak user delete failed (500).'],
+    ])('throws ServiceUnavailable when the %s fails', async (_label, url, message) => {
+      routes({ [ROLES]: roles('GUEST'), [USER]: { status: 204 }, [url]: { status: 500 } });
+      await expect(new KeycloakAdminService(config()).deleteCustomerUser('user/1')).rejects.toThrow(
+        new ServiceUnavailableException(message),
+      );
     });
   });
 });
