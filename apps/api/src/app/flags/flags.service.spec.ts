@@ -2,7 +2,7 @@ import { FLAG_CHANGED_EVENT, FlagsService } from './flags.service';
 
 const SEED_KEYS = {
   havenwood: ['payments.pay_rent', 'maintenance.requests'],
-  'palmetto-pearl': ['payments.pay_stay', 'maintenance.requests'],
+  'palmetto-pearl': ['payments.pay_stay', 'maintenance.requests', 'bookings.short_term'],
 };
 
 describe('FlagsService', () => {
@@ -35,7 +35,7 @@ describe('FlagsService', () => {
         ...new FlagsService().listByOrg('palmetto-pearl'),
       ];
       expect(flags.map((f) => f.updatedAt)).toEqual(
-        Array(4).fill('2026-03-04T05:06:07.000Z'),
+        Array(5).fill('2026-03-04T05:06:07.000Z'),
       );
     });
 
@@ -61,6 +61,38 @@ describe('FlagsService', () => {
 
     it('returns a new array on every call', () => {
       expect(service.listByOrg('havenwood')).not.toBe(service.listByOrg('havenwood'));
+    });
+  });
+
+  describe('isEnabled', () => {
+    it.each(Object.entries(SEED_KEYS).flatMap(([org, keys]) => keys.map((k) => [org, k])))(
+      'is true for seeded %s:%s',
+      (org, key) => {
+        expect(service.isEnabled(org, key)).toBe(true);
+      },
+    );
+
+    it('only seeds bookings.short_term for palmetto-pearl', () => {
+      expect(service.isEnabled('palmetto-pearl', 'bookings.short_term')).toBe(true);
+      expect(service.isEnabled('havenwood', 'bookings.short_term')).toBe(false);
+    });
+
+    it('defaults to false for an unknown key or org', () => {
+      expect(service.isEnabled('havenwood', 'nope')).toBe(false);
+      expect(service.isEnabled('nope', 'payments.pay_rent')).toBe(false);
+    });
+
+    it('matches org and key exactly', () => {
+      expect(service.isEnabled('Havenwood', 'payments.pay_rent')).toBe(false);
+      expect(service.isEnabled('havenwood', 'payments')).toBe(false);
+    });
+
+    it('reflects setFlag changes', async () => {
+      await service.setFlag('palmetto-pearl', 'bookings.short_term', false);
+      expect(service.isEnabled('palmetto-pearl', 'bookings.short_term')).toBe(false);
+
+      await service.setFlag('havenwood', 'bookings.short_term', true);
+      expect(service.isEnabled('havenwood', 'bookings.short_term')).toBe(true);
     });
   });
 
