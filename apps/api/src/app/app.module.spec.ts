@@ -18,6 +18,8 @@ import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Client, createClient } from 'graphql-ws';
 import WebSocket from 'ws';
+import { AccountsResolver } from './accounts/accounts.resolver';
+import { AccountsService } from './accounts/accounts.service';
 import { AppModule } from './app.module';
 import { KeycloakAdminService } from './auth/services/keycloak-admin.service';
 import { LeasesResolver } from './leases/leases.resolver';
@@ -181,12 +183,27 @@ describe('AppModule', () => {
       OrganizationsResolver,
       OrganizationsService,
       KeycloakAdminService,
+      AccountsResolver,
+      AccountsService,
     ])(
       'registers %o',
       (provider) => {
         expect(app.get(provider)).toBeInstanceOf(provider);
       },
     );
+
+    it('wires AccountsService to the shared Keycloak, stays and leases providers', () => {
+      const accounts = app.get(AccountsService) as unknown as {
+        keycloakAdmin: KeycloakAdminService;
+        stays: StaysService;
+        leases: LeasesService;
+        prisma: unknown;
+      };
+      expect(accounts.keycloakAdmin).toBe(app.get(KeycloakAdminService));
+      expect(accounts.stays).toBe(app.get(StaysService));
+      expect(accounts.leases).toBe(app.get(LeasesService));
+      expect(accounts.prisma).toBe(prisma);
+    });
 
     it('shares a single FlagsService between the resolver and the module', () => {
       const resolver = app.get(FlagsResolver) as unknown as { flagsService: FlagsService };
