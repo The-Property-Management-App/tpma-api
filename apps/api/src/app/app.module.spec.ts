@@ -192,6 +192,11 @@ describe('AppModule', () => {
       const resolver = app.get(FlagsResolver) as unknown as { flagsService: FlagsService };
       expect(resolver.flagsService).toBe(app.get(FlagsService));
     });
+
+    it('injects the same FlagsService into StaysService', () => {
+      const stays = app.get(StaysService) as unknown as { flags: FlagsService };
+      expect(stays.flags).toBe(app.get(FlagsService));
+    });
   });
 
   describe('HTTP', () => {
@@ -207,6 +212,7 @@ describe('AppModule', () => {
       expect(body.data.flags).toEqual([
         { key: 'payments.pay_stay' },
         { key: 'maintenance.requests' },
+        { key: 'bookings.short_term' },
       ]);
     });
 
