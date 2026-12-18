@@ -21,6 +21,8 @@ import WebSocket from 'ws';
 import { AccountsResolver } from './accounts/accounts.resolver';
 import { AccountsService } from './accounts/accounts.service';
 import { AppModule } from './app.module';
+import { ServiceTasksResolver } from './service-tasks/service-tasks.resolver';
+import { ServiceTasksService } from './service-tasks/service-tasks.service';
 import { KeycloakAdminService } from './auth/services/keycloak-admin.service';
 import { LeasesResolver } from './leases/leases.resolver';
 import { LeasesService } from './leases/leases.service';
@@ -185,6 +187,8 @@ describe('AppModule', () => {
       KeycloakAdminService,
       AccountsResolver,
       AccountsService,
+      ServiceTasksService,
+      ServiceTasksResolver,
     ])(
       'registers %o',
       (provider) => {
@@ -203,6 +207,17 @@ describe('AppModule', () => {
       expect(accounts.stays).toBe(app.get(StaysService));
       expect(accounts.leases).toBe(app.get(LeasesService));
       expect(accounts.prisma).toBe(prisma);
+    });
+
+    it('wires ServiceTasksService to Prisma and the shared Keycloak admin service', () => {
+      const tasks = app.get(ServiceTasksService) as unknown as {
+        prisma: unknown;
+        keycloakAdmin: KeycloakAdminService;
+      };
+      expect(tasks.prisma).toBe(prisma);
+      expect(tasks.keycloakAdmin).toBe(app.get(KeycloakAdminService));
+      const resolver = app.get(ServiceTasksResolver) as unknown as { serviceTasks: ServiceTasksService };
+      expect(resolver.serviceTasks).toBe(app.get(ServiceTasksService));
     });
 
     it('shares a single FlagsService between the resolver and the module', () => {

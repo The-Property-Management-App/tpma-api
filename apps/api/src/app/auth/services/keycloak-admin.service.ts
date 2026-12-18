@@ -17,6 +17,12 @@ interface TokenCache {
   expiresAt: number;
 }
 
+export interface OrgEmployee {
+  sub: string;
+  name: string;
+  email: string;
+}
+
 @Injectable()
 export class KeycloakAdminService {
   private readonly adminUrl: string;
@@ -116,52 +122,6 @@ export class KeycloakAdminService {
     return data.access_token;
   }
 
-  async listOrgCustomers(orgGroupName: string): Promise<KeycloakUserSummary[]> {
-    const token = await this.getAccessToken();
-    const base = `${this.adminUrl}/admin/realms/${encodeURIComponent(this.realm)}`;
-    const headers = { Authorization: `Bearer ${token}` };
-
-    const groupRes = await fetch(
-      `${base}/groups?search=${encodeURIComponent(orgGroupName)}&exact=true`,
-      { headers },
-    );
-    if (!groupRes.ok) {
-      throw new ServiceUnavailableException(`Keycloak group lookup failed (${groupRes.status}).`);
-    }
-    const groups = (await groupRes.json()) as Array<{ id: string; name: string }>;
-    const group = groups.find((g) => g.name === orgGroupName);
-    if (!group) return [];
-
-    const membersRes = await fetch(
-      `${base}/groups/${encodeURIComponent(group.id)}/members?max=100`,
-      { headers },
-    );
-    if (!membersRes.ok) {
-      throw new ServiceUnavailableException(`Keycloak group members failed (${membersRes.status}).`);
-    }
-    const members = (await membersRes.json()) as Array<{
-      id: string;
-      username: string;
-      firstName?: string;
-      lastName?: string;
-      email?: string;
-    }>;
-
-    const results: KeycloakUserSummary[] = [];
-    for (const m of members) {
-      const roles = await this.fetchRealmRoles(base, headers, m.id);
-      if (roles.some((r) => STAFF_ROLES.has(r))) continue;
-      results.push({
-        sub: m.id,
-        username: m.username,
-        name: [m.firstName, m.lastName].filter(Boolean).join(' ') || m.username,
-        email: m.email ?? null,
-        roles: roles.filter((r) => CUSTOMER_ROLES.has(r)),
-      });
-    }
-    return results;
-  }
-
   async getUserGroups(userSub: string): Promise<string[]> {
     const token = await this.getAccessToken();
     const base = `${this.adminUrl}/admin/realms/${encodeURIComponent(this.realm)}`;
@@ -211,5 +171,83 @@ export class KeycloakAdminService {
     }
     const roles = (await res.json()) as Array<{ name: string }>;
     return roles.map((r) => r.name);
+  }
+
+  async listOrgCustomers(orgGroupName: string): Promise<KeycloakUserSummary[]> {
+    const members = await this.listOrgMembersWithRoles(orgGroupName);
+    return members
+      .filter(({ roles }) => !roles.some((r) => STAFF_ROLES.has(r)))
+      .map(({ member, roles }) => ({
+        sub: member.id,
+        username: member.username,
+        name: [member.firstName, member.lastName].filter(Boolean).join(' ') || member.username,
+        email: member.email ?? null,
+        roles: roles.filter((r) => CUSTOMER_ROLES.has(r)),
+      }));
+  }
+
+  async listOrgEmployees(orgGroupName: string): Promise<OrgEmployee[]> {
+    const members = await this.listOrgMembersWithRoles(orgGroupName);
+    return members
+      .filter(({ roles }) => roles.includes('EMPLOYEE'))
+      .map(({ member }) => {
+        const fullName = [member.firstName, member.lastName].filter(Boolean).join(' ').trim();
+        return {
+          sub: member.id,
+          name: fullName || member.username || member.email || member.id,
+          email: member.email ?? '',
+        };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  private async listOrgMembersWithRoles(orgGroupName: string): Promise<
+    Array<{
+      member: {
+        id: string;
+        username: string;
+        firstName?: string;
+        lastName?: string;
+        email?: string;
+      };
+      roles: string[];
+    }>
+  > {
+    const token = await this.getAccessToken();
+    const base = `${this.adminUrl}/admin/realms/${encodeURIComponent(this.realm)}`;
+    const headers = { Authorization: `Bearer ${token}` };
+
+    const groupRes = await fetch(
+      `${base}/groups?search=${encodeURIComponent(orgGroupName)}&exact=true`,
+      { headers },
+    );
+    if (!groupRes.ok) {
+      throw new ServiceUnavailableException(`Keycloak group lookup failed (${groupRes.status}).`);
+    }
+    const groups = (await groupRes.json()) as Array<{ id: string; name: string }>;
+    const group = groups.find((g) => g.name === orgGroupName);
+    if (!group) return [];
+
+    const membersRes = await fetch(
+      `${base}/groups/${encodeURIComponent(group.id)}/members?max=200`,
+      { headers },
+    );
+    if (!membersRes.ok) {
+      throw new ServiceUnavailableException(`Keycloak group members failed (${membersRes.status}).`);
+    }
+    const members = (await membersRes.json()) as Array<{
+      id: string;
+      username: string;
+      firstName?: string;
+      lastName?: string;
+      email?: string;
+    }>;
+
+    return Promise.all(
+      members.map(async (member) => ({
+        member,
+        roles: await this.fetchRealmRoles(base, headers, member.id),
+      })),
+    );
   }
 }
