@@ -17,4 +17,5 @@ export class Lease {
   @Field(() => Int) rentCents!: number;
   @Field(() => Int) depositCents!: number;
   @Field(() => LeaseStatus) status!: LeaseStatus;
+  @Field() residentSub!: string;
 }

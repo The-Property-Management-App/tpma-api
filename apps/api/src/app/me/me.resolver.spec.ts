@@ -89,11 +89,17 @@ describe('MeResolver', () => {
     expect(me.entitlements).toEqual(['*']);
   });
 
-  it('maps MANAGER entitlements: read access plus flags:manage', () => {
+  it('maps MANAGER entitlements: read access, lease/reservation admin and flags:manage', () => {
     const me = resolver.me({ sub: 'u', realm_access: { roles: ['MANAGER'] } });
     expect(me.entitlements).toEqual([
       'property:read',
       'lease:read',
+      'lease:create',
+      'lease:delete',
+      'reservation:read',
+      'reservation:delete',
+      'account:read',
+      'user:delete',
       'maintenance:read',
       'reports:read',
       'flags:manage',
@@ -102,7 +108,7 @@ describe('MeResolver', () => {
 
   it('maps EMPLOYEE entitlements', () => {
     const me = resolver.me({ sub: 'u', realm_access: { roles: ['EMPLOYEE'] } });
-    expect(me.entitlements).toEqual(['property:read', 'maintenance:update']);
+    expect(me.entitlements).toEqual(['property:read', 'maintenance:update', 'account:read']);
   });
 
   it('keeps the ADMIN wildcard alongside entitlements from other roles', () => {

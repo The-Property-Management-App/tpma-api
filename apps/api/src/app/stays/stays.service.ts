@@ -11,6 +11,7 @@ import { PropertiesService } from '../properties/properties.service';
 import { BookedRange, BookStayInput, Stay, StayStatus } from './stay.model';
 import { KeycloakAdminService } from '../auth/services/keycloak-admin.service';
 import { FlagsService } from '../flags/flags.service'
+import { hasOrgAccess, KeycloakToken } from "../auth/entitlements";
 
 const DAY_MS = 86_400_000;
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -160,6 +161,30 @@ export class StaysService {
       cleaningFeeCents: row.cleaningFeeCents,
       totalCents: nights * row.nightlyRateCents + row.cleaningFeeCents,
       status,
+      guestSub: row.guestSub
     };
+  }
+
+  async findByOrg(org: string): Promise<Stay[]> {
+    const rows = await this.prisma.stay.findMany({
+      where: { property: { org } },
+      include: { property: true },
+      orderBy: { checkIn: 'desc' },
+    });
+    const today = isoDate(new Date());
+    return rows.map((row) => this.toStay(row, today));
+  }
+
+  async deleteStay(id: string, user: KeycloakToken): Promise<boolean> {
+    const row = await this.prisma.stay.findUnique({
+      where: { id },
+      include: { property: true },
+    });
+    if (!row) throw new NotFoundException('Stay not found.');
+    if (!hasOrgAccess(user, row.property.org)) {
+      throw new ForbiddenException('Not authorized to delete stays for this organization.');
+    }
+    await this.prisma.stay.delete({ where: { id } });
+    return true;
   }
 }

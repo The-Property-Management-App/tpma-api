@@ -4,8 +4,20 @@ export const ENTITLEMENTS: Record<string, string[]> = {
   GUEST: ['reservation:read', 'payment:create', 'maintenance:create', 'review:create'],
   RESIDENT: ['lease:read', 'payment:create', 'maintenance:create'],
   OWNER: ['catalog:read', 'property:read', 'statement:read'],
-  EMPLOYEE: ['property:read', 'maintenance:update'],
-  MANAGER: ['property:read', 'lease:read', 'maintenance:read', 'reports:read', 'flags:manage'],
+  EMPLOYEE: ['property:read', 'maintenance:update', 'account:read'],
+  MANAGER: [
+    'property:read',
+    'lease:read',
+    'lease:create',
+    'lease:delete',
+    'reservation:read',
+    'reservation:delete',
+    'account:read',
+    'user:delete',
+    'maintenance:read',
+    'reports:read',
+    'flags:manage',
+  ],
   ADMIN: ['*'],
 };
 
