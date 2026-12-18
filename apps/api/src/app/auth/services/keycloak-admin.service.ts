@@ -17,6 +17,12 @@ interface TokenCache {
   expiresAt: number;
 }
 
+export interface OrgEmployee {
+  sub: string;
+  name: string;
+  email: string;
+}
+
 @Injectable()
 export class KeycloakAdminService {
   private readonly adminUrl: string;
@@ -211,5 +217,60 @@ export class KeycloakAdminService {
     }
     const roles = (await res.json()) as Array<{ name: string }>;
     return roles.map((r) => r.name);
+  }
+
+  async listOrgEmployees(orgGroupName: string): Promise<OrgEmployee[]> {
+    const token = await this.getAccessToken();
+    const base = `${this.adminUrl}/admin/realms/${encodeURIComponent(this.realm)}`;
+    const headers = { Authorization: `Bearer ${token}` };
+
+    const groupRes = await fetch(
+      `${base}/groups?search=${encodeURIComponent(orgGroupName)}&exact=true`,
+      { headers },
+    );
+    if (!groupRes.ok) {
+      throw new ServiceUnavailableException(`Keycloak group lookup failed (${groupRes.status}).`);
+    }
+    const groups = (await groupRes.json()) as Array<{ id: string; name: string }>;
+    const group = groups.find((g) => g.name === orgGroupName);
+    if (!group) return [];
+
+    const membersRes = await fetch(
+      `${base}/groups/${encodeURIComponent(group.id)}/members?max=200`,
+      { headers },
+    );
+    if (!membersRes.ok) {
+      throw new ServiceUnavailableException(`Keycloak group members failed (${membersRes.status}).`);
+    }
+    const members = (await membersRes.json()) as Array<{
+      id: string;
+      username?: string;
+      firstName?: string;
+      lastName?: string;
+      email?: string;
+    }>;
+
+    const results = await Promise.all(
+      members.map(async (m): Promise<OrgEmployee | null> => {
+        const rolesRes = await fetch(
+          `${base}/users/${encodeURIComponent(m.id)}/role-mappings/realm`,
+          { headers },
+        );
+        if (!rolesRes.ok) return null;
+        const roles = (await rolesRes.json()) as Array<{ name: string }>;
+        if (!roles.some((r) => r.name === 'EMPLOYEE')) return null;
+
+        const fullName = [m.firstName, m.lastName].filter(Boolean).join(' ').trim();
+        return {
+          sub: m.id,
+          name: fullName || m.username || m.email || m.id,
+          email: m.email ?? '',
+        };
+      }),
+    );
+
+    return results
+      .filter((e): e is OrgEmployee => e !== null)
+      .sort((a, b) => a.name.localeCompare(b.name));
   }
 }

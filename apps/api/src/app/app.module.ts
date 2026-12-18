@@ -21,6 +21,8 @@ import { OrganizationsService } from './organizations/organizations.service';
 import { KeycloakAdminService } from './auth/services/keycloak-admin.service'
 import { AccountsResolver } from './accounts/accounts.resolver';
 import { AccountsService } from './accounts/accounts.service';
+import { ServiceTasksService } from './service-tasks/service-tasks.service'
+import { ServiceTasksResolver } from './service-tasks/service-tasks.resolver'
 
 @Module({
   imports: [
@@ -51,6 +53,6 @@ import { AccountsService } from './accounts/accounts.service';
       },
     }),
   ],
-  providers: [HealthResolver,MeResolver,ReportsResolver,FlagsResolver,FlagsService,PropertiesResolver,PropertiesService,LeasesResolver,LeasesService,StaysResolver,StaysService,StatementsResolver,StatementsService,OrganizationsResolver,OrganizationsService,KeycloakAdminService,AccountsResolver,AccountsService],
+  providers: [HealthResolver,MeResolver,ReportsResolver,FlagsResolver,FlagsService,PropertiesResolver,PropertiesService,LeasesResolver,LeasesService,StaysResolver,StaysService,StatementsResolver,StatementsService,OrganizationsResolver,OrganizationsService,KeycloakAdminService,AccountsResolver,AccountsService,ServiceTasksService,ServiceTasksResolver],
 })
 export class AppModule {}

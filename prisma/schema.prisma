@@ -44,6 +44,7 @@ model Property {
   updatedAt  DateTime   @updatedAt
   leases     Lease[]
   stays      Stay[]
+  serviceTasks ServiceTask[]
   ownerSub String?
   managementFeeBps Int?
   cleaningFeeCents Int?
@@ -83,4 +84,37 @@ model Stay {
 
   @@index([guestSub])
   @@index([propertyId])
+}
+
+enum ServiceTaskType {
+  MAINTENANCE
+  CLEANING
+}
+
+enum ServiceTaskStatus {
+  OPEN
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum ServiceTaskPriority {
+  NORMAL
+  HIGH
+}
+
+model ServiceTask {
+  id         String              @id @default(cuid())
+  propertyId String
+  property   Property            @relation(fields: [propertyId], references: [id])
+  type       ServiceTaskType
+  title      String
+  notes      String?
+  priority   ServiceTaskPriority @default(NORMAL)
+  status     ServiceTaskStatus   @default(OPEN)
+  assignedTo String?
+  createdAt  DateTime            @default(now())
+  updatedAt  DateTime            @updatedAt
+
+  @@index([propertyId])
+  @@index([assignedTo])
 }
