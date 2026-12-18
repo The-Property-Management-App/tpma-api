@@ -24,14 +24,48 @@ describe('ENTITLEMENTS', () => {
     expect(new Set(ents).size).toBe(ents.length);
   });
 
-  it('grants flags:manage to MANAGER, alongside its read entitlements', () => {
+  it('grants MANAGER read, lease/reservation admin, account and flag entitlements', () => {
     expect(ENTITLEMENTS.MANAGER).toEqual([
       'property:read',
       'lease:read',
+      'lease:create',
+      'lease:delete',
+      'reservation:read',
+      'reservation:delete',
+      'account:read',
+      'user:delete',
       'maintenance:read',
       'reports:read',
       'flags:manage',
     ]);
+  });
+
+  it('grants EMPLOYEE property, maintenance and account read access', () => {
+    expect(ENTITLEMENTS.EMPLOYEE).toEqual(['property:read', 'maintenance:update', 'account:read']);
+  });
+
+  it.each(['lease:delete', 'reservation:delete', 'lease:create', 'user:delete'])(
+    'grants %s explicitly to MANAGER only (ADMIN gets it via the wildcard)',
+    (ent) => {
+      const holders = Object.entries(ENTITLEMENTS)
+        .filter(([, ents]) => ents.includes(ent))
+        .map(([role]) => role);
+      expect(holders).toEqual(['MANAGER']);
+    },
+  );
+
+  it('grants account:read to EMPLOYEE and MANAGER only', () => {
+    const holders = Object.entries(ENTITLEMENTS)
+      .filter(([, ents]) => ents.includes('account:read'))
+      .map(([role]) => role);
+    expect(holders).toEqual(['EMPLOYEE', 'MANAGER']);
+  });
+
+  it('grants reservation:read to GUEST and MANAGER only', () => {
+    const holders = Object.entries(ENTITLEMENTS)
+      .filter(([, ents]) => ents.includes('reservation:read'))
+      .map(([role]) => role);
+    expect(holders).toEqual(['GUEST', 'MANAGER']);
   });
 
   it('grants catalog:read to OWNER only', () => {
@@ -100,6 +134,12 @@ describe('entitlementsForToken', () => {
     // GUEST and RESIDENT both grant payment:create and maintenance:create.
     const result = entitlementsForToken(withRoles(['GUEST', 'RESIDENT']));
     expect(result).toEqual(['reservation:read', 'payment:create', 'maintenance:create', 'review:create', 'lease:read']);
+  });
+
+  it('dedupes entitlements shared by EMPLOYEE and MANAGER', () => {
+    const result = entitlementsForToken(withRoles(['EMPLOYEE', 'MANAGER']));
+    expect(result.filter((e) => e === 'account:read')).toHaveLength(1);
+    expect(result.filter((e) => e === 'property:read')).toHaveLength(1);
   });
 
   it('adds flags:manage once when MANAGER is combined with other roles', () => {

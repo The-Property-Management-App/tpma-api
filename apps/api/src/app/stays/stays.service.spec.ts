@@ -5,6 +5,7 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { KeycloakToken } from '../auth/entitlements';
 import { KeycloakAdminService } from '../auth/services/keycloak-admin.service';
 import { FlagsService } from '../flags/flags.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -34,7 +35,12 @@ function stayRow(checkIn: string, checkOut: string, overrides: Record<string, un
 describe('StaysService', () => {
   const mapped = { id: 'pp-1', name: 'Mapped' };
   let prisma: {
-    stay: { findMany: ReturnType<typeof vi.fn>; create: ReturnType<typeof vi.fn>; delete: ReturnType<typeof vi.fn> };
+    stay: {
+      findMany: ReturnType<typeof vi.fn>;
+      findUnique: ReturnType<typeof vi.fn>;
+      create: ReturnType<typeof vi.fn>;
+      delete: ReturnType<typeof vi.fn>;
+    };
     property: { findUnique: ReturnType<typeof vi.fn> };
   };
   let properties: { toProperty: ReturnType<typeof vi.fn> };
@@ -48,6 +54,7 @@ describe('StaysService', () => {
     prisma = {
       stay: {
         findMany: vi.fn(async () => []),
+        findUnique: vi.fn(async () => stayRow('2026-07-01', '2026-07-04', { property: { id: 'pp-1', org: 'palmetto-pearl' } })),
         create: vi.fn(async () => stayRow('2026-07-01', '2026-07-04')),
         delete: vi.fn(async () => undefined),
       },
@@ -90,6 +97,7 @@ describe('StaysService', () => {
         cleaningFeeCents: 15000,
         totalCents: 3 * 32500 + 15000,
         status: StayStatus.UPCOMING,
+        guestSub: 'g1',
       });
     });
 
@@ -102,6 +110,85 @@ describe('StaysService', () => {
       prisma.stay.findMany.mockResolvedValue([stayRow(checkIn, checkOut)]);
       const [stay] = await service.findForGuest('g1');
       expect(stay.status).toBe(status);
+    });
+  });
+
+  describe('findByOrg', () => {
+    it("queries stays on the org's properties with their property, latest check-in first", async () => {
+      await service.findByOrg('palmetto-pearl');
+      expect(prisma.stay.findMany).toHaveBeenCalledWith({
+        where: { property: { org: 'palmetto-pearl' } },
+        include: { property: true },
+        orderBy: { checkIn: 'desc' },
+      });
+    });
+
+    it("maps every guest's stay, including guestSub and status", async () => {
+      prisma.stay.findMany.mockResolvedValue([
+        stayRow('2026-07-01', '2026-07-04', { id: 'st2', guestSub: 'g2' }),
+        stayRow('2026-06-10', '2026-06-15'),
+      ]);
+      const result = await service.findByOrg('palmetto-pearl');
+      expect(result.map((s) => [s.id, s.guestSub, s.status])).toEqual([
+        ['st2', 'g2', StayStatus.UPCOMING],
+        ['st1', 'g1', StayStatus.COMPLETED],
+      ]);
+      expect(result[0].property).toBe(mapped);
+    });
+
+    it('returns [] for an org with no stays', async () => {
+      await expect(service.findByOrg('nope')).resolves.toEqual([]);
+    });
+  });
+
+  describe('deleteStay', () => {
+    const user = (roles: string[], orgs?: string[]): KeycloakToken => ({
+      sub: 'm',
+      realm_access: { roles },
+      ...(orgs ? { orgs } : {}),
+    });
+    const manager = user(['MANAGER'], ['palmetto-pearl']);
+
+    it('looks the stay up with its property', async () => {
+      await service.deleteStay('st1', manager);
+      expect(prisma.stay.findUnique).toHaveBeenCalledWith({ where: { id: 'st1' }, include: { property: true } });
+    });
+
+    it("deletes a stay in the caller's org and resolves true", async () => {
+      await expect(service.deleteStay('st1', manager)).resolves.toBe(true);
+      expect(prisma.stay.delete).toHaveBeenCalledWith({ where: { id: 'st1' } });
+    });
+
+    it('lets ADMIN delete a stay in any org', async () => {
+      await expect(service.deleteStay('st1', user(['ADMIN'], []))).resolves.toBe(true);
+      expect(prisma.stay.delete).toHaveBeenCalled();
+    });
+
+    it('rejects an unknown stay with 404 and deletes nothing', async () => {
+      prisma.stay.findUnique.mockResolvedValue(null);
+      await expect(service.deleteStay('nope', manager)).rejects.toThrow(new NotFoundException('Stay not found.'));
+      expect(prisma.stay.delete).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['in another org', user(['MANAGER'], ['havenwood'])],
+      ['without orgs', user(['MANAGER'])],
+    ])('forbids a manager %s and deletes nothing', async (_label, u) => {
+      await expect(service.deleteStay('st1', u)).rejects.toThrow(
+        new ForbiddenException('Not authorized to delete stays for this organization.'),
+      );
+      expect(prisma.stay.delete).not.toHaveBeenCalled();
+    });
+
+    it('does not touch Keycloak guest access', async () => {
+      await service.deleteStay('st1', manager);
+      expect(keycloak.grantGuestAccess).not.toHaveBeenCalled();
+    });
+
+    it('propagates delete failures', async () => {
+      const err = new Error('db down');
+      prisma.stay.delete.mockRejectedValue(err);
+      await expect(service.deleteStay('st1', manager)).rejects.toBe(err);
     });
   });
 

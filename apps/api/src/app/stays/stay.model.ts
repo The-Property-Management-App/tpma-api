@@ -20,6 +20,7 @@ export class Stay {
   @Field(() => Int) cleaningFeeCents!: number;
   @Field(() => Int) totalCents!: number;
   @Field(() => StayStatus) status!: StayStatus;
+  @Field() guestSub!: string;
 }
 
 @ObjectType()
