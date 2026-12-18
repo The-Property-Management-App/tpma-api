@@ -3,12 +3,14 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  ForbiddenException
 } from '@nestjs/common';
 import { Property as PropertyRow, RatePeriod, Stay as StayRow } from '@tpma-api/prisma';
 import { PrismaService } from '../prisma/prisma.service';
 import { PropertiesService } from '../properties/properties.service';
 import { BookedRange, BookStayInput, Stay, StayStatus } from './stay.model';
 import { KeycloakAdminService } from '../auth/services/keycloak-admin.service';
+import { FlagsService } from '../flags/flags.service'
 
 const DAY_MS = 86_400_000;
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -46,7 +48,8 @@ export class StaysService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly properties: PropertiesService,
-    private readonly keycloakAdmin: KeycloakAdminService
+    private readonly keycloakAdmin: KeycloakAdminService,
+    private readonly flags: FlagsService,
   ) {}
 
   async findForGuest(guestSub: string): Promise<Stay[]> {
@@ -94,6 +97,9 @@ export class StaysService {
     }
     if (property.ratePeriod !== RatePeriod.NIGHT) {
       throw new BadRequestException('Only nightly vacation rentals can be booked.');
+    }
+    if (!this.flags.isEnabled(property.org, 'bookings.short_term')) {
+      throw new ForbiddenException('Short-term bookings are currently disabled for this organization.');
     }
 
     let row: StayRow & { property: PropertyRow };

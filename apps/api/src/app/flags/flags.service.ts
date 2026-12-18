@@ -16,10 +16,15 @@ export class FlagsService {
       { org: 'havenwood', key: 'maintenance.requests', enabled: true, updatedAt: now },
       { org: 'palmetto-pearl', key: 'payments.pay_stay', enabled: true, updatedAt: now },
       { org: 'palmetto-pearl', key: 'maintenance.requests', enabled: true, updatedAt: now },
+      { org: 'palmetto-pearl', key: 'bookings.short_term', enabled: true, updatedAt: now },
     ];
     for (const flag of seed) {
       this.store.set(`${flag.org}:${flag.key}`, flag);
     }
+  }
+
+  isEnabled(org: string, key: string): boolean {
+    return this.store.get(`${org}:${key}`)?.enabled ?? false;
   }
 
   listByOrg(org: string): FeatureFlag[] {

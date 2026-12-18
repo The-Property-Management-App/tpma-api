@@ -1,5 +1,12 @@
-import { BadRequestException, ConflictException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { KeycloakAdminService } from '../auth/services/keycloak-admin.service';
+import { FlagsService } from '../flags/flags.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { PropertiesService } from '../properties/properties.service';
 import { BookStayInput, StayStatus } from './stay.model';
@@ -32,6 +39,7 @@ describe('StaysService', () => {
   };
   let properties: { toProperty: ReturnType<typeof vi.fn> };
   let keycloak: { grantGuestAccess: ReturnType<typeof vi.fn> };
+  let flags: { isEnabled: ReturnType<typeof vi.fn> };
   let service: StaysService;
 
   beforeEach(() => {
@@ -47,10 +55,12 @@ describe('StaysService', () => {
     };
     properties = { toProperty: vi.fn(() => mapped) };
     keycloak = { grantGuestAccess: vi.fn(async () => undefined) };
+    flags = { isEnabled: vi.fn(() => true) };
     service = new StaysService(
       prisma as unknown as PrismaService,
       properties as unknown as PropertiesService,
       keycloak as unknown as KeycloakAdminService,
+      flags as unknown as FlagsService,
     );
   });
 
@@ -154,6 +164,59 @@ describe('StaysService', () => {
         prisma.property.findUnique.mockResolvedValue({ ...nightly, ratePeriod: 'MONTH' });
         await expect(book()).rejects.toThrow(new BadRequestException('Only nightly vacation rentals can be booked.'));
         expect(prisma.stay.create).not.toHaveBeenCalled();
+      });
+
+      it('rejects monthly leases before checking the short-term flag', async () => {
+        prisma.property.findUnique.mockResolvedValue({ ...nightly, ratePeriod: 'MONTH' });
+        flags.isEnabled.mockReturnValue(false);
+        await expect(book()).rejects.toThrow(BadRequestException);
+        expect(flags.isEnabled).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('bookings.short_term flag', () => {
+      it("checks the flag for the property's org", async () => {
+        await book();
+        expect(flags.isEnabled).toHaveBeenCalledWith('palmetto-pearl', 'bookings.short_term');
+      });
+
+      it('uses the property org, not the caller orgs', async () => {
+        prisma.property.findUnique.mockResolvedValue({ ...nightly, org: 'havenwood' });
+        await book(input(), guest, ['palmetto-pearl']);
+        expect(flags.isEnabled).toHaveBeenCalledWith('havenwood', 'bookings.short_term');
+      });
+
+      it('forbids booking when the flag is off, without creating a stay or onboarding', async () => {
+        flags.isEnabled.mockReturnValue(false);
+        await expect(book(input(), [], [])).rejects.toThrow(
+          new ForbiddenException('Short-term bookings are currently disabled for this organization.'),
+        );
+        expect(prisma.stay.create).not.toHaveBeenCalled();
+        expect(keycloak.grantGuestAccess).not.toHaveBeenCalled();
+      });
+
+      it('does not check the flag when validation fails first', async () => {
+        await expect(book(input({ guestCount: 0 }))).rejects.toThrow(BadRequestException);
+        expect(flags.isEnabled).not.toHaveBeenCalled();
+      });
+
+      it('does not check the flag for an unknown property', async () => {
+        prisma.property.findUnique.mockResolvedValue(null);
+        await expect(book()).rejects.toThrow(NotFoundException);
+        expect(flags.isEnabled).not.toHaveBeenCalled();
+      });
+
+      it('books against a real FlagsService seed (palmetto-pearl on, havenwood unset)', async () => {
+        service = new StaysService(
+          prisma as unknown as PrismaService,
+          properties as unknown as PropertiesService,
+          keycloak as unknown as KeycloakAdminService,
+          new FlagsService(),
+        );
+        await expect(book()).resolves.toMatchObject({ id: 'st1' });
+
+        prisma.property.findUnique.mockResolvedValue({ ...nightly, org: 'havenwood' });
+        await expect(book()).rejects.toThrow(ForbiddenException);
       });
     });
 
