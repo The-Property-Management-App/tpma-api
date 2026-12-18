@@ -201,7 +201,7 @@ describe('KeycloakAdminService', () => {
 
   describe('listOrgCustomers', () => {
     const GROUPS = `${BASE}/groups?search=palmetto%20pearl&exact=true`;
-    const MEMBERS = `${BASE}/groups/g%2F1/members?max=100`;
+    const MEMBERS = `${BASE}/groups/g%2F1/members?max=200`;
     const ROLES = (id: string) => `${BASE}/users/${id}/role-mappings/realm`;
 
     const members = [
@@ -230,18 +230,40 @@ describe('KeycloakAdminService', () => {
       ]);
     });
 
-    it('calls group lookup, members, then each member\'s realm roles in order', async () => {
+    it("calls group lookup, members (max 200), then every member's realm roles", async () => {
       happy();
       await new KeycloakAdminService(config()).listOrgCustomers('palmetto pearl');
-      expect(urls()).toEqual([
+      const called = urls();
+      expect(called.slice(0, 3)).toEqual([
         [TOKEN_URL, 'POST'],
         [GROUPS, 'GET'],
         [MEMBERS, 'GET'],
-        [ROLES('c1'), 'GET'],
-        [ROLES('c2'), 'GET'],
-        [ROLES('c3'), 'GET'],
-        [ROLES('s1'), 'GET'],
       ]);
+      expect(called.slice(3).map(([u]) => u).sort()).toEqual(members.map((m) => ROLES(m.id)).sort());
+    });
+
+    it('fetches member roles concurrently', async () => {
+      let release!: () => void;
+      const gate = new Promise<void>((r) => (release = r));
+      happy();
+      const base = fetchMock.getMockImplementation() as (url: string, init?: RequestInit) => Promise<Response>;
+      fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+        if (String(url).includes('/role-mappings/')) await gate;
+        return base(url, init);
+      });
+
+      const pending = new KeycloakAdminService(config()).listOrgCustomers('palmetto pearl');
+      await vi.waitFor(() =>
+        expect(urls().filter(([u]) => String(u).includes('/role-mappings/'))).toHaveLength(members.length),
+      );
+      release();
+      await expect(pending).resolves.toHaveLength(3);
+    });
+
+    it('keeps the member order from Keycloak (no sorting)', async () => {
+      happy({ [MEMBERS]: { body: [...members].reverse() } });
+      const result = await new KeycloakAdminService(config()).listOrgCustomers('palmetto pearl');
+      expect(result.map((c) => c.sub)).toEqual(['c3', 'c2', 'c1']);
     });
 
     it('authenticates admin calls with the service token only', async () => {
@@ -287,9 +309,9 @@ describe('KeycloakAdminService', () => {
       );
     });
 
-    // Current behavior: members are requested with max=100 and no paging, so an
-    // org with more than 100 members only has its first 100 considered.
-    it('requests at most 100 members in a single page', async () => {
+    // Current behavior: members are requested with max=200 and no paging, so an
+    // org with more than 200 members only has its first 200 considered.
+    it('requests at most 200 members in a single page', async () => {
       happy();
       await new KeycloakAdminService(config()).listOrgCustomers('palmetto pearl');
       expect(urls().filter(([u]) => String(u).includes('/members'))).toEqual([[MEMBERS, 'GET']]);
@@ -506,12 +528,19 @@ describe('KeycloakAdminService', () => {
       );
     });
 
-    // Current behavior, unlike listOrgCustomers: a failed role lookup (404 or 5xx)
-    // silently drops that member instead of failing the whole call.
-    it.each([404, 500])('silently drops a member whose role lookup returns %i', async (status) => {
+    // Like listOrgCustomers, one failed role lookup fails the whole call.
+    it.each([
+      [404, new NotFoundException('User not found.')],
+      [500, new ServiceUnavailableException('Keycloak role lookup failed (500).')],
+    ])('fails the whole call when a role lookup returns %i', async (status, expected) => {
       happy({ [ROLES('e1')]: { status } });
-      const subs = (await new KeycloakAdminService(config()).listOrgEmployees('havenwood')).map((e) => e.sub);
-      expect(subs).toEqual(['e3', 'e5', 'e4', 'e2']);
+      await expect(new KeycloakAdminService(config()).listOrgEmployees('havenwood')).rejects.toThrow(expected);
+    });
+
+    it('requests at most 200 members in a single page', async () => {
+      happy();
+      await new KeycloakAdminService(config()).listOrgEmployees('havenwood');
+      expect(urls().filter(([u]) => String(u).includes('/members'))).toEqual([[MEMBERS, 'GET']]);
     });
 
     it('fails before calling the admin API when the token request fails', async () => {
