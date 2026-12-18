@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
-import { KeycloakAdminService } from '../auth/keycloak-admin.service';
+import { KeycloakAdminService } from '../auth/services/keycloak-admin.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { PropertiesService } from '../properties/properties.service';
 import { BookStayInput, StayStatus } from './stay.model';

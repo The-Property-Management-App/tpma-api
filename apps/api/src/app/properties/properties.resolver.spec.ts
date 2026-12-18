@@ -1,8 +1,8 @@
 import 'reflect-metadata';
 import { GUARDS_METADATA } from '@nestjs/common/constants';
-import { EntitlementsGuard } from '../auth/entitlements.guard';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { ENTITLEMENTS_KEY } from '../auth/require-entitlement.decorator';
+import { EntitlementsGuard } from '../auth/guards/entitlements.guard';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { ENTITLEMENTS_KEY } from '../auth/decorators/require-entitlement.decorator';
 import { PropertiesResolver } from './properties.resolver';
 import { PropertiesService } from './properties.service';
 

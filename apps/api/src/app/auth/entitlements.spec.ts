@@ -1,4 +1,10 @@
-import { ENTITLEMENTS, entitlementsForToken, KeycloakToken, rolesForToken } from './entitlements';
+import {
+  ENTITLEMENTS,
+  entitlementsForToken,
+  hasOrgAccess,
+  KeycloakToken,
+  rolesForToken,
+} from './entitlements';
 
 const withRoles = (roles?: string[]): KeycloakToken =>
   roles === undefined ? { sub: 'u' } : { sub: 'u', realm_access: { roles } };
@@ -108,5 +114,68 @@ describe('entitlementsForToken', () => {
 
   it('returns the wildcard for ADMIN alongside other roles', () => {
     expect(entitlementsForToken(withRoles(['GUEST', 'ADMIN']))).toEqual([...['reservation:read', 'payment:create', 'maintenance:create', 'review:create'], '*']);
+  });
+});
+
+describe('hasOrgAccess', () => {
+  const token = (opts: { roles?: string[]; orgs?: string[] } = {}): KeycloakToken => ({
+    sub: 'u',
+    ...(opts.roles ? { realm_access: { roles: opts.roles } } : {}),
+    ...(opts.orgs ? { orgs: opts.orgs } : {}),
+  });
+
+  it('allows an org listed in the token', () => {
+    expect(hasOrgAccess(token({ roles: ['MANAGER'], orgs: ['havenwood'] }), 'havenwood')).toBe(true);
+  });
+
+  it('allows any of several listed orgs', () => {
+    const t = token({ roles: ['MANAGER'], orgs: ['havenwood', 'palmetto-pearl'] });
+    expect(hasOrgAccess(t, 'havenwood')).toBe(true);
+    expect(hasOrgAccess(t, 'palmetto-pearl')).toBe(true);
+  });
+
+  it('denies an org not listed in the token', () => {
+    expect(hasOrgAccess(token({ roles: ['MANAGER'], orgs: ['havenwood'] }), 'palmetto-pearl')).toBe(
+      false,
+    );
+  });
+
+  it('denies when orgs is missing', () => {
+    expect(hasOrgAccess(token({ roles: ['MANAGER'] }), 'havenwood')).toBe(false);
+  });
+
+  it('denies when orgs is empty', () => {
+    expect(hasOrgAccess(token({ roles: ['MANAGER'], orgs: [] }), 'havenwood')).toBe(false);
+  });
+
+  it('matches org names exactly (case-sensitive, no partial match)', () => {
+    const t = token({ orgs: ['havenwood'] });
+    expect(hasOrgAccess(t, 'Havenwood')).toBe(false);
+    expect(hasOrgAccess(t, 'haven')).toBe(false);
+    expect(hasOrgAccess(t, '')).toBe(false);
+  });
+
+  it('does not require any role when the org is listed', () => {
+    expect(hasOrgAccess(token({ orgs: ['havenwood'] }), 'havenwood')).toBe(true);
+  });
+
+  it('allows ADMIN for any org, even without orgs', () => {
+    expect(hasOrgAccess(token({ roles: ['ADMIN'] }), 'palmetto-pearl')).toBe(true);
+    expect(hasOrgAccess(token({ roles: ['ADMIN'], orgs: [] }), 'anything')).toBe(true);
+  });
+
+  it('allows ADMIN when combined with other roles', () => {
+    expect(hasOrgAccess(token({ roles: ['GUEST', 'ADMIN'], orgs: ['havenwood'] }), 'palmetto-pearl')).toBe(
+      true,
+    );
+  });
+
+  it('does not treat a lowercase admin role as ADMIN', () => {
+    expect(hasOrgAccess(token({ roles: ['admin'] }), 'havenwood')).toBe(false);
+  });
+
+  it('does not treat non-ADMIN roles as an org bypass', () => {
+    const roles = Object.keys(ENTITLEMENTS).filter((r) => r !== 'ADMIN');
+    expect(hasOrgAccess(token({ roles, orgs: ['havenwood'] }), 'palmetto-pearl')).toBe(false);
   });
 });

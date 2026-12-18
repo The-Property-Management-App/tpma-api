@@ -1,9 +1,9 @@
 import { ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { GqlExecutionContext } from '@nestjs/graphql';
-import { KeycloakToken } from './entitlements';
+import { KeycloakToken } from '../entitlements';
 import { EntitlementsGuard } from './entitlements.guard';
-import { RequireEntitlement } from './require-entitlement.decorator';
+import { RequireEntitlement } from '../decorators/require-entitlement.decorator';
 
 type Target = (...args: unknown[]) => unknown;
 

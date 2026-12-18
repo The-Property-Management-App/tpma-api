@@ -8,7 +8,7 @@ import { Property as PropertyRow, RatePeriod, Stay as StayRow } from '@tpma-api/
 import { PrismaService } from '../prisma/prisma.service';
 import { PropertiesService } from '../properties/properties.service';
 import { BookedRange, BookStayInput, Stay, StayStatus } from './stay.model';
-import { KeycloakAdminService } from '../auth/keycloak-admin.service';
+import { KeycloakAdminService } from '../auth/services/keycloak-admin.service';
 
 const DAY_MS = 86_400_000;
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;

@@ -1,8 +1,8 @@
 import { UseGuards } from '@nestjs/common';
 import { Query, Resolver } from '@nestjs/graphql';
-import { EntitlementsGuard } from '../auth/entitlements.guard';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { RequireEntitlement } from '../auth/require-entitlement.decorator';
+import { EntitlementsGuard } from '../auth/guards/entitlements.guard';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RequireEntitlement } from '../auth/decorators/require-entitlement.decorator';
 
 @Resolver()
 export class ReportsResolver {

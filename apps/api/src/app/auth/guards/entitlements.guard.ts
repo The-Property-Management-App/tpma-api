@@ -1,8 +1,8 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { GqlExecutionContext } from '@nestjs/graphql';
-import { entitlementsForToken, KeycloakToken } from './entitlements';
-import { ENTITLEMENTS_KEY } from './require-entitlement.decorator';
+import { entitlementsForToken, KeycloakToken } from '../entitlements';
+import { ENTITLEMENTS_KEY } from '../decorators/require-entitlement.decorator';
 
 @Injectable()
 export class EntitlementsGuard implements CanActivate {

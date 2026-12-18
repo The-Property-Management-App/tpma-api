@@ -1,6 +1,6 @@
 import 'reflect-metadata';
-import { GUARDS_METADATA } from '@nestjs/common/constants';
-import { INestApplication } from '@nestjs/common';
+import { GUARDS_METADATA, ROUTE_ARGS_METADATA } from '@nestjs/common/constants';
+import { ForbiddenException, INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { ApolloDriver, ApolloDriverConfig } from '@nestjs/apollo';
 import {
@@ -9,9 +9,11 @@ import {
   GraphQLSchemaFactory,
 } from '@nestjs/graphql';
 import type { GraphQLObjectType, GraphQLSchema } from 'graphql';
-import { EntitlementsGuard } from '../auth/entitlements.guard';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { ENTITLEMENTS_KEY } from '../auth/require-entitlement.decorator';
+import { EntitlementsGuard } from '../auth/guards/entitlements.guard';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { ENTITLEMENTS_KEY } from '../auth/decorators/require-entitlement.decorator';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { KeycloakToken } from '../auth/entitlements';
 import { FeatureFlag } from './flags.model';
 import { FlagsResolver } from './flags.resolver';
 import { FlagsService } from './flags.service';
@@ -67,17 +69,55 @@ describe('FlagsResolver', () => {
       expect(service.listByOrg).toHaveBeenCalledWith('havenwood');
     });
 
+    const user = (roles: string[], orgs?: string[]): KeycloakToken => ({
+      sub: 'u1',
+      realm_access: { roles },
+      ...(orgs ? { orgs } : {}),
+    });
+    const manager = user(['MANAGER'], ['havenwood']);
+
     it('setFlag() delegates to the service and returns its promise result', async () => {
       const updated = flag({ enabled: false });
       service.setFlag.mockResolvedValue(updated);
 
-      await expect(resolver.setFlag('havenwood', 'k', false)).resolves.toBe(updated);
+      await expect(resolver.setFlag(manager, 'havenwood', 'k', false)).resolves.toBe(updated);
       expect(service.setFlag).toHaveBeenCalledWith('havenwood', 'k', false);
     });
 
     it('setFlag() propagates service rejections', async () => {
       service.setFlag.mockRejectedValue(new Error('boom'));
-      await expect(resolver.setFlag('havenwood', 'k', true)).rejects.toThrow('boom');
+      await expect(resolver.setFlag(manager, 'havenwood', 'k', true)).rejects.toThrow('boom');
+    });
+
+    it('setFlag() allows a user for any org listed in their token', async () => {
+      service.setFlag.mockResolvedValue(flag({ org: 'palmetto-pearl' }));
+      const u = user(['MANAGER'], ['havenwood', 'palmetto-pearl']);
+
+      await resolver.setFlag(u, 'palmetto-pearl', 'k', true);
+      expect(service.setFlag).toHaveBeenCalledWith('palmetto-pearl', 'k', true);
+    });
+
+    it('setFlag() allows ADMIN for an org not listed in their token', async () => {
+      service.setFlag.mockResolvedValue(flag({ org: 'palmetto-pearl' }));
+
+      await resolver.setFlag(user(['ADMIN'], []), 'palmetto-pearl', 'k', true);
+      expect(service.setFlag).toHaveBeenCalledWith('palmetto-pearl', 'k', true);
+    });
+
+    // setFlag is not async, so the org check throws synchronously rather than
+    // returning a rejected promise.
+    it.each([
+      ['an org outside their token', user(['MANAGER'], ['havenwood'])],
+      ['a token without orgs', user(['MANAGER'])],
+    ])('setFlag() throws ForbiddenException for %s without calling the service', (_label, u) => {
+      expect(() => resolver.setFlag(u, 'palmetto-pearl', 'k', true)).toThrow(ForbiddenException);
+      expect(service.setFlag).not.toHaveBeenCalled();
+    });
+
+    it('setFlag() names the org in the ForbiddenException message', () => {
+      expect(() => resolver.setFlag(manager, 'palmetto-pearl', 'k', true)).toThrow(
+        'Not authorized to manage flags for org "palmetto-pearl"',
+      );
     });
 
     it('flagChanged() returns the service iterator regardless of org', () => {
@@ -102,6 +142,23 @@ describe('FlagsResolver', () => {
 
     it('requires the flags:manage entitlement on setFlag', () => {
       expect(Reflect.getMetadata(ENTITLEMENTS_KEY, handler('setFlag'))).toEqual(['flags:manage']);
+    });
+
+    it('injects the current user as the first setFlag argument', () => {
+      const args = Reflect.getMetadata(ROUTE_ARGS_METADATA, FlagsResolver, 'setFlag');
+      const userArg = Object.values(args as Record<string, { index: number; factory?: unknown }>)
+        .find((a) => a.index === 0);
+      expect(userArg?.factory).toBeTypeOf('function');
+
+      // Compare with the factory CurrentUser registers on a throwaway class.
+      class Probe {
+        handler(_u: unknown) {
+          return _u;
+        }
+      }
+      CurrentUser()(Probe.prototype, 'handler', 0);
+      const probe = Reflect.getMetadata(ROUTE_ARGS_METADATA, Probe, 'handler');
+      expect(userArg?.factory).toBe(Object.values(probe as Record<string, { factory: unknown }>)[0].factory);
     });
 
     it.each(['flags', 'flagChanged'] as const)('leaves %s unguarded', (name) => {
@@ -283,18 +340,24 @@ describe('FlagsResolver', () => {
         expect(body.errors?.[0]?.message).toMatch(/Boolean/);
       });
 
-      // Likely authz gap: flags:manage is a global entitlement and setFlag never
-      // checks the caller's `orgs`, so a MANAGER of havenwood can change another
-      // org's flags. Flip to `it` once setFlag is org-scoped.
-      it.fails('forbids a MANAGER from changing flags of an org they do not belong to', async () => {
-        const body = await post(
-          {
-            query: SET_FLAG,
-            variables: { org: 'palmetto-pearl', key: 'payments.pay_stay', enabled: false },
-          },
-          'manager.token',
-        );
+      const otherOrg = { org: 'palmetto-pearl', key: 'payments.pay_stay', enabled: false };
+
+      it('forbids a MANAGER from changing flags of an org they do not belong to', async () => {
+        const body = await post({ query: SET_FLAG, variables: otherOrg }, 'manager.token');
+        expect(body.data).toBeNull();
         expect(body.errors?.[0]?.extensions?.code).toBe('FORBIDDEN');
+        expect(body.errors?.[0]?.message).toBe(
+          'Not authorized to manage flags for org "palmetto-pearl"',
+        );
+
+        const after = await post({ query: FLAGS, variables: { org: 'palmetto-pearl' } });
+        expect(after.data.flags[0].enabled).toBe(true);
+      });
+
+      it('allows ADMIN to change flags of an org outside their token', async () => {
+        const body = await post({ query: SET_FLAG, variables: otherOrg }, 'admin.token');
+        expect(body.errors).toBeUndefined();
+        expect(body.data.setFlag).toMatchObject(otherOrg);
       });
     });
   });
