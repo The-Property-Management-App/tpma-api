@@ -24,7 +24,7 @@ describe('ENTITLEMENTS', () => {
     expect(new Set(ents).size).toBe(ents.length);
   });
 
-  it('grants MANAGER read, lease/reservation admin, account and flag entitlements', () => {
+  it('grants MANAGER read, lease/reservation/maintenance admin, account and flag entitlements', () => {
     expect(ENTITLEMENTS.MANAGER).toEqual([
       'property:read',
       'lease:read',
@@ -35,13 +35,36 @@ describe('ENTITLEMENTS', () => {
       'account:read',
       'user:delete',
       'maintenance:read',
+      'maintenance:update',
+      'maintenance:manage',
       'reports:read',
       'flags:manage',
     ]);
   });
 
   it('grants EMPLOYEE property, maintenance and account read access', () => {
-    expect(ENTITLEMENTS.EMPLOYEE).toEqual(['property:read', 'maintenance:update', 'account:read']);
+    expect(ENTITLEMENTS.EMPLOYEE).toEqual(['property:read', 'maintenance:update', 'maintenance:read', 'account:read']);
+  });
+
+  it('grants maintenance:manage explicitly to MANAGER only (ADMIN gets it via the wildcard)', () => {
+    const holders = Object.entries(ENTITLEMENTS)
+      .filter(([, ents]) => ents.includes('maintenance:manage'))
+      .map(([role]) => role);
+    expect(holders).toEqual(['MANAGER']);
+  });
+
+  it.each(['maintenance:read', 'maintenance:update'])('grants %s to EMPLOYEE and MANAGER only', (ent) => {
+    const holders = Object.entries(ENTITLEMENTS)
+      .filter(([, ents]) => ents.includes(ent))
+      .map(([role]) => role);
+    expect(holders).toEqual(['EMPLOYEE', 'MANAGER']);
+  });
+
+  it('does not let customers read or update service tasks', () => {
+    for (const role of ['GUEST', 'RESIDENT', 'OWNER']) {
+      expect(ENTITLEMENTS[role]).not.toContain('maintenance:read');
+      expect(ENTITLEMENTS[role]).not.toContain('maintenance:update');
+    }
   });
 
   it.each(['lease:delete', 'reservation:delete', 'lease:create', 'user:delete'])(
@@ -140,6 +163,8 @@ describe('entitlementsForToken', () => {
     const result = entitlementsForToken(withRoles(['EMPLOYEE', 'MANAGER']));
     expect(result.filter((e) => e === 'account:read')).toHaveLength(1);
     expect(result.filter((e) => e === 'property:read')).toHaveLength(1);
+    expect(result.filter((e) => e === 'maintenance:read')).toHaveLength(1);
+    expect(result.filter((e) => e === 'maintenance:update')).toHaveLength(1);
   });
 
   it('adds flags:manage once when MANAGER is combined with other roles', () => {
