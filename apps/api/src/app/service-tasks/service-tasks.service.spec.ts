@@ -47,6 +47,7 @@ describe('ServiceTasksService', () => {
       findFirst: ReturnType<typeof vi.fn>;
       create: ReturnType<typeof vi.fn>;
       update: ReturnType<typeof vi.fn>;
+      delete: ReturnType<typeof vi.fn>;
     };
     property: { findUnique: ReturnType<typeof vi.fn> };
   };
@@ -64,6 +65,7 @@ describe('ServiceTasksService', () => {
         findFirst: vi.fn(async () => null),
         create: vi.fn(async ({ data }) => row({ ...data, id: 'new' })),
         update: vi.fn(async ({ data }) => row(data)),
+        delete: vi.fn(async () => row()),
       },
       property: { findUnique: vi.fn(async () => ({ id: 'hw-1', org: 'havenwood', name: '412 Oakridge Trail' })) },
     };
@@ -484,6 +486,59 @@ describe('ServiceTasksService', () => {
         await expect(service.update(manager, { id: 't1', status: ServiceTaskStatus.OPEN }, true)).rejects.toBe(err);
         expect(prisma.serviceTask.update).not.toHaveBeenCalled();
       });
+    });
+  });
+
+  describe('delete', () => {
+    it('looks up the task with only its id and property org, deletes it and returns true', async () => {
+      await expect(service.delete(manager, 't1')).resolves.toBe(true);
+      expect(prisma.serviceTask.findUnique).toHaveBeenCalledWith({
+        where: { id: 't1' },
+        select: { id: true, property: { select: { org: true } } },
+      });
+      expect(prisma.serviceTask.delete).toHaveBeenCalledWith({ where: { id: 't1' } });
+    });
+
+    it('rejects an unknown task without deleting', async () => {
+      prisma.serviceTask.findUnique.mockResolvedValue(null);
+      await expect(service.delete(manager, 'nope')).rejects.toThrow(
+        new NotFoundException('Service task "nope" not found.'),
+      );
+      expect(prisma.serviceTask.delete).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['in another org', token('m1', ['MANAGER'], ['palmetto-pearl'])],
+      ['without orgs', token('m1', ['MANAGER'])],
+    ])("forbids a manager %s from deleting in the task's org", async (_label, actor) => {
+      await expect(service.delete(actor, 't1')).rejects.toThrow(
+        new ForbiddenException('You do not have access to this organization.'),
+      );
+      expect(prisma.serviceTask.delete).not.toHaveBeenCalled();
+    });
+
+    it('lets ADMIN delete in any org', async () => {
+      await expect(service.delete(token('a1', ['ADMIN'], []), 't1')).resolves.toBe(true);
+      expect(prisma.serviceTask.delete).toHaveBeenCalledWith({ where: { id: 't1' } });
+    });
+
+    // The service does not check role or assignment; the resolver's
+    // maintenance:manage entitlement is what keeps employees out.
+    it('does not itself restrict deletion to managers', async () => {
+      await expect(service.delete(employee, 't1')).resolves.toBe(true);
+    });
+
+    it('can delete an active cleaning without any guard check', async () => {
+      prisma.serviceTask.findUnique.mockResolvedValue(row({ type: ServiceTaskType.CLEANING }));
+      await service.delete(manager, 't1');
+      expect(prisma.serviceTask.findFirst).not.toHaveBeenCalled();
+      expect(prisma.serviceTask.delete).toHaveBeenCalled();
+    });
+
+    it('propagates a failed delete', async () => {
+      const err = new Error('db down');
+      prisma.serviceTask.delete.mockRejectedValue(err);
+      await expect(service.delete(manager, 't1')).rejects.toBe(err);
     });
   });
 });

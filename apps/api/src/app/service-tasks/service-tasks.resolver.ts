@@ -1,5 +1,5 @@
 import { ForbiddenException, UseGuards } from '@nestjs/common';
-import { Args, Mutation, Query, Resolver } from '@nestjs/graphql';
+import { Args, Mutation, Query, Resolver, ID } from '@nestjs/graphql';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { EntitlementsGuard } from '../auth/guards/entitlements.guard';
 import { RequireEntitlement } from '../auth/decorators/require-entitlement.decorator';
@@ -81,5 +81,15 @@ export class ServiceTasksResolver {
     const canManage =
       entitlements.includes('*') || entitlements.includes('maintenance:manage');
     return this.serviceTasks.update(token, input, canManage);
+  }
+
+  @Mutation(() => Boolean)
+  @UseGuards(JwtAuthGuard, EntitlementsGuard)
+  @RequireEntitlement('maintenance:manage')
+  deleteServiceTask(
+    @CurrentUser() token: KeycloakToken,
+    @Args('id', { type: () => ID }) id: string,
+  ): Promise<boolean> {
+    return this.serviceTasks.delete(token, id);
   }
 }

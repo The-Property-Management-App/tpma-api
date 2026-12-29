@@ -135,6 +135,21 @@ export class ServiceTasksService {
     return this.toModel(updated, nameBySub);
   }
 
+  async delete(token: KeycloakToken, id: string): Promise<boolean> {
+    const existing = await this.prisma.serviceTask.findUnique({
+      where: { id },
+      select: { id: true, property: { select: { org: true } } },
+    });
+    if (!existing) {
+      throw new NotFoundException(`Service task "${id}" not found.`);
+    }
+    if (!hasOrgAccess(token, existing.property.org)) {
+      throw new ForbiddenException('You do not have access to this organization.');
+    }
+    await this.prisma.serviceTask.delete({ where: { id: existing.id } });
+    return true;
+  }
+
   private assertCanUpdate(
     token: KeycloakToken,
     org: string,
