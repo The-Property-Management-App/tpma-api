@@ -1,6 +1,7 @@
-## Release Log
+# tpma-api
 
-| Date       | Project  | Git tag   | Notes |
-|------------|----------|-----------|-------|
-| 2026-12-10 | tpma-api | —         | New NestJS + Apollo API: jose JWT guard (issuer + tpma-api audience), health and me queries; Sonar passing |
-| 2026-12-11 | tpma-api | api@0.1.0 | Shared entitlements.ts, @RequireEntitlement() + EntitlementsGuard, reportsSummary verified for 401/403/200 |
+NestJS GraphQL API (port 3000, `/graphql`) with Prisma and Postgres, plus Keycloak admin integration.
+
+**Getting started:** see the [TPMA Quick Start](https://github.com/The-Property-Management-App/tpma-hosts/blob/main/QUICKSTART.md).
+
+Related repos: [tpma-hosts](https://github.com/The-Property-Management-App/tpma-hosts) · [tpma-libs](https://github.com/The-Property-Management-App/tpma-libs) · [tpma-mfes](https://github.com/The-Property-Management-App/tpma-mfes)
