@@ -3,8 +3,9 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  ConflictException
 } from '@nestjs/common';
-import { ServiceTaskPriority } from '@tpma-api/prisma';
+import { ServiceTaskPriority, ServiceTaskStatus, ServiceTaskType } from '@tpma-api/prisma';
 import { PrismaService } from '../prisma/prisma.service';
 import { KeycloakToken, hasOrgAccess } from '../auth/entitlements';
 import { KeycloakAdminService } from '../auth/services/keycloak-admin.service';
@@ -67,6 +68,7 @@ export class ServiceTasksService {
       throw new NotFoundException(`Property "${input.propertyId}" not found.`);
     }
     if (!hasOrgAccess(token, property.org)) {
+      await this.assertNoActiveCleaning(property.id, input.type);
       throw new ForbiddenException('You do not have access to this organization.');
     }
 
@@ -102,6 +104,9 @@ export class ServiceTasksService {
     }
 
     this.assertCanUpdate(token, existing.property.org, existing.assignedTo, input, canManage);
+    if (existing.status === ServiceTaskStatus.COMPLETED && input.status && input.status !== ServiceTaskStatus.COMPLETED) {
+      await this.assertNoActiveCleaning(existing.propertyId, existing.type, existing.id);
+    }
 
     const data: {
       status?: UpdateServiceTaskInput['status'];
@@ -202,5 +207,25 @@ export class ServiceTasksService {
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     };
+  }
+
+  private async assertNoActiveCleaning(
+    propertyId: string,
+    type: ServiceTaskType,
+    excludeId?: string,
+  ): Promise<void> {
+    if (type !== ServiceTaskType.CLEANING) return;
+    const active = await this.prisma.serviceTask.findFirst({
+      where: {
+        propertyId,
+        type: ServiceTaskType.CLEANING,
+        status: { not: ServiceTaskStatus.COMPLETED },
+        ...(excludeId ? { id: { not: excludeId } } : {}),
+      },
+      select: { id: true },
+    });
+    if (active) {
+      throw new ConflictException('This property already has an active cleaning assignment.');
+    }
   }
 }
