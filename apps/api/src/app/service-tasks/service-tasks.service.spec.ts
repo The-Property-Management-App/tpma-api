@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { ServiceTaskPriority, ServiceTaskStatus, ServiceTaskType } from '@tpma-api/prisma';
 import { KeycloakToken } from '../auth/entitlements';
 import { KeycloakAdminService, OrgEmployee } from '../auth/services/keycloak-admin.service';
@@ -37,14 +37,17 @@ const EMPLOYEES: OrgEmployee[] = [
 
 const INCLUDE = { property: { select: { org: true, name: true } } };
 const ORDER = [{ status: 'asc' }, { updatedAt: 'desc' }];
+const ACTIVE_CLEANING = new ConflictException('This property already has an active cleaning assignment.');
 
 describe('ServiceTasksService', () => {
   let prisma: {
     serviceTask: {
       findMany: ReturnType<typeof vi.fn>;
       findUnique: ReturnType<typeof vi.fn>;
+      findFirst: ReturnType<typeof vi.fn>;
       create: ReturnType<typeof vi.fn>;
       update: ReturnType<typeof vi.fn>;
+      delete: ReturnType<typeof vi.fn>;
     };
     property: { findUnique: ReturnType<typeof vi.fn> };
   };
@@ -59,8 +62,10 @@ describe('ServiceTasksService', () => {
       serviceTask: {
         findMany: vi.fn(async () => []),
         findUnique: vi.fn(async () => row()),
+        findFirst: vi.fn(async () => null),
         create: vi.fn(async ({ data }) => row({ ...data, id: 'new' })),
         update: vi.fn(async ({ data }) => row(data)),
+        delete: vi.fn(async () => row()),
       },
       property: { findUnique: vi.fn(async () => ({ id: 'hw-1', org: 'havenwood', name: '412 Oakridge Trail' })) },
     };
@@ -240,6 +245,45 @@ describe('ServiceTasksService', () => {
     it('lets ADMIN create in any org', async () => {
       await expect(service.create(token('a1', ['ADMIN'], []), input())).resolves.toMatchObject({ id: 'new' });
     });
+
+    describe('active cleaning guard', () => {
+      it('creates a non-cleaning task without checking for an active cleaning', async () => {
+        prisma.serviceTask.findFirst.mockResolvedValue({ id: 'other' });
+        await expect(service.create(manager, input({ type: ServiceTaskType.MAINTENANCE }))).resolves.toMatchObject({
+          id: 'new',
+        });
+        expect(prisma.serviceTask.findFirst).not.toHaveBeenCalled();
+      });
+
+      // Likely bug: the guard is called inside the `!hasOrgAccess` branch, so it only runs
+      // for callers who are about to be forbidden anyway. An authorized manager can still
+      // create a second active cleaning on the same property. Flip to `it` once the guard
+      // runs after the org-access check.
+      it.fails('rejects a second active cleaning on the same property, without creating', async () => {
+        prisma.serviceTask.findFirst.mockResolvedValue({ id: 'other' });
+        await expect(service.create(manager, input())).rejects.toThrow(ACTIVE_CLEANING);
+        expect(prisma.serviceTask.findFirst).toHaveBeenCalledWith({
+          where: {
+            propertyId: 'hw-1',
+            type: ServiceTaskType.CLEANING,
+            status: { not: ServiceTaskStatus.COMPLETED },
+          },
+          select: { id: true },
+        });
+        expect(prisma.serviceTask.create).not.toHaveBeenCalled();
+      });
+
+      // Same misplacement: a caller outside the org gets a 409 instead of a 403 when the
+      // property has an active cleaning, which reveals task state in an org they cannot
+      // see. Flip to `it` once the org-access check runs first.
+      it.fails('forbids a manager in another org even when an active cleaning exists', async () => {
+        prisma.serviceTask.findFirst.mockResolvedValue({ id: 'other' });
+        await expect(service.create(token('m1', ['MANAGER'], ['palmetto-pearl']), input())).rejects.toThrow(
+          new ForbiddenException('You do not have access to this organization.'),
+        );
+        expect(prisma.serviceTask.findFirst).not.toHaveBeenCalled();
+      });
+    });
   });
 
   describe('update', () => {
@@ -361,6 +405,17 @@ describe('ServiceTasksService', () => {
         );
       });
 
+      it('is also blocked from reopening their own completed cleaning while another is active', async () => {
+        prisma.serviceTask.findUnique.mockResolvedValue(
+          row({ type: ServiceTaskType.CLEANING, status: ServiceTaskStatus.COMPLETED }),
+        );
+        prisma.serviceTask.findFirst.mockResolvedValue({ id: 'other' });
+        await expect(service.update(employee, { id: 't1', status: ServiceTaskStatus.OPEN }, false)).rejects.toThrow(
+          ACTIVE_CLEANING,
+        );
+        expect(prisma.serviceTask.update).not.toHaveBeenCalled();
+      });
+
       // Current behavior: the assignee name lookup runs before saving, so a Keycloak
       // outage stops an employee from even updating the status of their own task.
       it('does not save when the assignee name lookup fails', async () => {
@@ -369,6 +424,121 @@ describe('ServiceTasksService', () => {
         await expect(service.update(employee, { id: 't1', status: ServiceTaskStatus.COMPLETED }, false)).rejects.toBe(err);
         expect(prisma.serviceTask.update).not.toHaveBeenCalled();
       });
+    });
+
+    describe('reopening a completed cleaning', () => {
+      const completedCleaning = (overrides: Record<string, unknown> = {}) =>
+        row({ type: ServiceTaskType.CLEANING, status: ServiceTaskStatus.COMPLETED, ...overrides });
+
+      beforeEach(() => {
+        prisma.serviceTask.findUnique.mockResolvedValue(completedCleaning());
+      });
+
+      it.each([ServiceTaskStatus.OPEN, ServiceTaskStatus.IN_PROGRESS])(
+        'checks for another active cleaning on the property, excluding this task, when moving to %s',
+        async (status) => {
+          await service.update(manager, { id: 't1', status }, true);
+          expect(prisma.serviceTask.findFirst).toHaveBeenCalledWith({
+            where: {
+              propertyId: 'hw-1',
+              type: ServiceTaskType.CLEANING,
+              status: { not: ServiceTaskStatus.COMPLETED },
+              id: { not: 't1' },
+            },
+            select: { id: true },
+          });
+          expect(prisma.serviceTask.update.mock.calls[0][0].data).toEqual({ status });
+        },
+      );
+
+      it('rejects reopening when another cleaning is active, without saving', async () => {
+        prisma.serviceTask.findFirst.mockResolvedValue({ id: 'other' });
+        await expect(service.update(manager, { id: 't1', status: ServiceTaskStatus.OPEN }, true)).rejects.toThrow(
+          ACTIVE_CLEANING,
+        );
+        expect(prisma.serviceTask.update).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ['no status is given', {}, completedCleaning()],
+        ['the status stays COMPLETED', { status: ServiceTaskStatus.COMPLETED }, completedCleaning()],
+        ['the task is not completed', { status: ServiceTaskStatus.OPEN }, completedCleaning({ status: ServiceTaskStatus.IN_PROGRESS })],
+        ['the task is not a cleaning', { status: ServiceTaskStatus.OPEN }, completedCleaning({ type: ServiceTaskType.MAINTENANCE })],
+      ])('skips the check when %s', async (_label, change, existing) => {
+        prisma.serviceTask.findUnique.mockResolvedValue(existing);
+        prisma.serviceTask.findFirst.mockResolvedValue({ id: 'other' });
+        await service.update(manager, { id: 't1', ...change }, true);
+        expect(prisma.serviceTask.findFirst).not.toHaveBeenCalled();
+        expect(prisma.serviceTask.update).toHaveBeenCalled();
+      });
+
+      it('checks org access before looking for an active cleaning', async () => {
+        prisma.serviceTask.findFirst.mockResolvedValue({ id: 'other' });
+        await expect(
+          service.update(token('m1', ['MANAGER'], ['palmetto-pearl']), { id: 't1', status: ServiceTaskStatus.OPEN }, true),
+        ).rejects.toThrow(new ForbiddenException('You do not have access to this organization.'));
+        expect(prisma.serviceTask.findFirst).not.toHaveBeenCalled();
+      });
+
+      it('fails without saving when the active cleaning lookup fails', async () => {
+        const err = new Error('db down');
+        prisma.serviceTask.findFirst.mockRejectedValue(err);
+        await expect(service.update(manager, { id: 't1', status: ServiceTaskStatus.OPEN }, true)).rejects.toBe(err);
+        expect(prisma.serviceTask.update).not.toHaveBeenCalled();
+      });
+    });
+  });
+
+  describe('delete', () => {
+    it('looks up the task with only its id and property org, deletes it and returns true', async () => {
+      await expect(service.delete(manager, 't1')).resolves.toBe(true);
+      expect(prisma.serviceTask.findUnique).toHaveBeenCalledWith({
+        where: { id: 't1' },
+        select: { id: true, property: { select: { org: true } } },
+      });
+      expect(prisma.serviceTask.delete).toHaveBeenCalledWith({ where: { id: 't1' } });
+    });
+
+    it('rejects an unknown task without deleting', async () => {
+      prisma.serviceTask.findUnique.mockResolvedValue(null);
+      await expect(service.delete(manager, 'nope')).rejects.toThrow(
+        new NotFoundException('Service task "nope" not found.'),
+      );
+      expect(prisma.serviceTask.delete).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['in another org', token('m1', ['MANAGER'], ['palmetto-pearl'])],
+      ['without orgs', token('m1', ['MANAGER'])],
+    ])("forbids a manager %s from deleting in the task's org", async (_label, actor) => {
+      await expect(service.delete(actor, 't1')).rejects.toThrow(
+        new ForbiddenException('You do not have access to this organization.'),
+      );
+      expect(prisma.serviceTask.delete).not.toHaveBeenCalled();
+    });
+
+    it('lets ADMIN delete in any org', async () => {
+      await expect(service.delete(token('a1', ['ADMIN'], []), 't1')).resolves.toBe(true);
+      expect(prisma.serviceTask.delete).toHaveBeenCalledWith({ where: { id: 't1' } });
+    });
+
+    // The service does not check role or assignment; the resolver's
+    // maintenance:manage entitlement is what keeps employees out.
+    it('does not itself restrict deletion to managers', async () => {
+      await expect(service.delete(employee, 't1')).resolves.toBe(true);
+    });
+
+    it('can delete an active cleaning without any guard check', async () => {
+      prisma.serviceTask.findUnique.mockResolvedValue(row({ type: ServiceTaskType.CLEANING }));
+      await service.delete(manager, 't1');
+      expect(prisma.serviceTask.findFirst).not.toHaveBeenCalled();
+      expect(prisma.serviceTask.delete).toHaveBeenCalled();
+    });
+
+    it('propagates a failed delete', async () => {
+      const err = new Error('db down');
+      prisma.serviceTask.delete.mockRejectedValue(err);
+      await expect(service.delete(manager, 't1')).rejects.toBe(err);
     });
   });
 });

@@ -51,6 +51,7 @@ describe('ServiceTasksResolver', () => {
     findForEmployee: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
+    delete: vi.fn(),
   };
   const resolver = new ServiceTasksResolver(service as unknown as ServiceTasksService);
   const meta = (key: string, method: keyof ServiceTasksResolver) =>
@@ -146,6 +147,20 @@ describe('ServiceTasksResolver', () => {
     });
   });
 
+  describe('deleteServiceTask()', () => {
+    it('delegates with the caller and id', async () => {
+      const user = token(['MANAGER'], ['havenwood']);
+      service.delete.mockResolvedValue(true);
+      await expect(resolver.deleteServiceTask(user, 't1')).resolves.toBe(true);
+      expect(service.delete).toHaveBeenCalledWith(user, 't1');
+    });
+
+    it('propagates service rejections', async () => {
+      service.delete.mockRejectedValue(FORBIDDEN);
+      await expect(resolver.deleteServiceTask(token(['MANAGER'], ['palmetto-pearl']), 't1')).rejects.toBe(FORBIDDEN);
+    });
+  });
+
   describe('guards', () => {
     it.each([
       ['orgServiceTasks', 'maintenance:manage'],
@@ -153,6 +168,7 @@ describe('ServiceTasksResolver', () => {
       ['myServiceTasks', 'maintenance:read'],
       ['createServiceTask', 'maintenance:manage'],
       ['updateServiceTask', 'maintenance:update'],
+      ['deleteServiceTask', 'maintenance:manage'],
     ] as const)('guards %s with JWT then %s', (method, ent) => {
       expect(meta(GUARDS_METADATA, method)).toEqual([JwtAuthGuard, EntitlementsGuard]);
       expect(meta(ENTITLEMENTS_KEY, method)).toEqual([ent]);
@@ -169,6 +185,7 @@ describe('ServiceTasksResolver', () => {
       ['createServiceTask', ['MANAGER', 'ADMIN']],
       ['myServiceTasks', ['MANAGER', 'ADMIN', 'EMPLOYEE']],
       ['updateServiceTask', ['MANAGER', 'ADMIN', 'EMPLOYEE']],
+      ['deleteServiceTask', ['MANAGER', 'ADMIN']],
     ] as const)('lets only %s callers holding the entitlement through: %j', (method, allowed) => {
       const passed = ROLES.filter((r) => passesEntitlementsGuard(ServiceTasksResolver.prototype[method], token([r])));
       expect(passed).toEqual(allowed);
@@ -196,6 +213,13 @@ describe('ServiceTasksResolver', () => {
       ['updateServiceTask', { input: 'UpdateServiceTaskInput!' }],
     ])('exposes mutation %s returning ServiceTask!', (name, args) => {
       expect(describeField(schema.getMutationType(), name)).toEqual({ type: 'ServiceTask!', args });
+    });
+
+    it('exposes mutation deleteServiceTask taking an ID and returning Boolean!', () => {
+      expect(describeField(schema.getMutationType(), 'deleteServiceTask')).toEqual({
+        type: 'Boolean!',
+        args: { id: 'ID!' },
+      });
     });
 
     it('defines ServiceTask with nullable notes and assignee fields', () => {
