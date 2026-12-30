@@ -8,7 +8,11 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   const port = process.env.PORT || 3000;
   app.useStaticAssets(join(process.cwd(), 'apps/api/public'));
-  app.enableCors({ origin: ['http://localhost:4200', 'http://localhost:4300'] });
+  const corsOrigins = (process.env.CORS_ORIGINS ?? 'http://localhost:4200,http://localhost:4300')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+  app.enableCors({ origin: corsOrigins });
   await app.listen(port);
   // Set when Nx waits for this server to be ready
   if (process.env.NX_READY_SIGNAL_SOCKET) {
